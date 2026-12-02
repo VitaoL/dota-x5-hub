@@ -1,0 +1,22 @@
+# Dependencies & Build
+node_modules
+dist
+dist-ssr
+.vite
+
+# Environment variables (NEVER commit real keys)
+.env
+.env.*
+!.env.example
+
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# Editor & OS
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea

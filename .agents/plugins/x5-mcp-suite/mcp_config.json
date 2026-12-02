@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "shadcn": {
+      "command": "cmd",
+      "args": [
+        "/c",
+        "cd /d \"c:\\Users\\Victor Lustosa\\Documents\\Teste\\nqsx5\\dota-x5-hub\" && npx -y shadcn@latest mcp"
+      ]
+    },
+    "x5-opendota": {
+      "command": "node",
+      "args": [
+        "c:/Users/Victor Lustosa/Documents/Teste/nqsx5/dota-x5-hub/mcp/x5-opendota-mcp.mjs"
+      ]
+    }
+  }
+}
