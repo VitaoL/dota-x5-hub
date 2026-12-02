@@ -198,7 +198,7 @@ export const FRASES: Record<Categoria, string[]> = {
     "Tá fazendo dieta de Dota 🥗",
     "Abriu, jogou, chorou, fechou 🫠",
     "Tem vida social, que inveja 😒",
-    "Turista no Dota 2 📸",
+    "Turista no mapa do Dota 📸",
     "Partidinha só pra não perder o costume 🍵",
     "Joga mais paciência que Dota 🃏",
     "Dota homeopático: gotinhas por mês 💧",
