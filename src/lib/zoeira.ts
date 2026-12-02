@@ -1,4 +1,9 @@
+import { FRASES, sortear, type Categoria } from "@/lib/frases";
 import type { RecentMatch } from "@/lib/opendota";
+
+export function todayKeyBR(nowMs = Date.now()): string {
+  return partsOf(nowMs / 1000).key;
+}
 
 /** A galera é do Brasil: dia e hora sempre no horário de Brasília, independente do navegador. */
 const TZ = "America/Sao_Paulo";
@@ -56,8 +61,11 @@ export function weekdayName(d: number) {
   return WEEKDAYS[d] ?? "";
 }
 
-/** Monta a ficha da zoeira a partir das partidas do período (ex.: últimos 30 dias). */
-export function buildZoeira(matches: RecentMatch[], days = 30, nowMs = Date.now()): Zoeira {
+/**
+ * Monta a ficha da zoeira a partir das partidas do período (ex.: últimos 30 dias).
+ * `seed` (ex.: o ID do Dota) faz cada jogador ter piadas diferentes no mesmo dia.
+ */
+export function buildZoeira(matches: RecentMatch[], days = 30, nowMs = Date.now(), seed = ""): Zoeira {
   const sorted = [...matches].sort((a, b) => a.startedAt - b.startedAt);
   const games = sorted.length;
   const wins = sorted.filter((m) => m.won).length;
@@ -95,27 +103,25 @@ export function buildZoeira(matches: RecentMatch[], days = 30, nowMs = Date.now(
     chart.push(byDay.get(p.key) ?? { key: p.key, label: p.label, weekday: p.weekday, games: 0, wins: 0, losses: 0 });
   }
 
+  // Fato (com os números) + piada sorteada da categoria. Muda por jogador e por dia.
   const roasts: string[] = [];
+  const add = (cat: Categoria, fato: string) => roasts.push(`${fato}. ${sortear(FRASES[cat], `${seed}|${todayKey}|${cat}`)}`);
+
   if (busiest && busiest.games >= 8) {
     const workday = busiest.weekday >= 1 && busiest.weekday <= 5;
     const lost = busiest.losses > busiest.wins ? ` e perdeu ${busiest.losses}` : "";
-    roasts.push(
-      workday
-        ? `Jogou ${busiest.games} partidas numa ${weekdayName(busiest.weekday)} (${busiest.label})${lost}. Tá trabalhando bem, hein KKKK 💼`
-        : `${busiest.games} partidas num ${weekdayName(busiest.weekday)} (${busiest.label})${lost}. A família ainda lembra de você? 👀`,
-    );
+    if (workday) add("diaUtil", `Jogou ${busiest.games} partidas numa ${weekdayName(busiest.weekday)} (${busiest.label})${lost}`);
+    else add("fimDeSemana", `${busiest.games} partidas num ${weekdayName(busiest.weekday)} (${busiest.label})${lost}`);
   }
-  if (today >= 5) roasts.push(`Hoje já foram ${today} partidas. O chefe tá sabendo? 🫣`);
-  if (maxLossStreak >= 4) roasts.push(`${maxLossStreak} derrotas seguidas. Chegou a desinstalar ou só chorou? 📉`);
-  if (lateNight >= 3) roasts.push(`${lateNight} partidas entre 1h e 5h da manhã. Dormir é pra fraco 🦉`);
-  if (hours >= 30) roasts.push(`${hours}h de Dota em ${days} dias. Isso já é emprego de meio período ⏰`);
-  if (games >= 10 && winrate >= 65) roasts.push(`${winrate}% de vitória no mês. Comprou a conta ou achou um carregador? 🤨`);
-  if (games >= 5 && avgDeaths >= 9) roasts.push(`Média de ${avgDeaths.toFixed(1)} mortes por jogo. Turista da fonte 🪦`);
-  if (games === 0) roasts.push(`Sumiu: nenhuma partida em ${days} dias. Virou CLT exemplar? 👻`);
-  else if (games <= 3) roasts.push(`Só ${games} ${games === 1 ? "partidinha" : "partidinhas"} em ${days} dias. Jogador de fim de ano ☕`);
-  if (roasts.length === 0) {
-    roasts.push(`${games} partidas em ${days} dias, ${wins}V ${losses}D. Normal demais, sem graça nenhuma 😐`);
-  }
+  if (today >= 5) add("hoje", `Hoje já foram ${today} partidas`);
+  if (maxLossStreak >= 4) add("derrotas", `${maxLossStreak} derrotas seguidas`);
+  if (lateNight >= 3) add("madrugada", `${lateNight} partidas entre 1h e 5h da manhã`);
+  if (hours >= 30) add("horas", `${hours}h de Dota em ${days} dias`);
+  if (games >= 10 && winrate >= 65) add("winrate", `${winrate}% de vitória no mês`);
+  if (games >= 5 && avgDeaths >= 9) add("mortes", `Média de ${avgDeaths.toFixed(1)} mortes por jogo`);
+  if (games === 0) add("sumiu", `Nenhuma partida em ${days} dias`);
+  else if (games <= 3) add("casual", `Só ${games} ${games === 1 ? "partidinha" : "partidinhas"} em ${days} dias`);
+  if (roasts.length === 0) add("normal", `${games} partidas em ${days} dias, ${wins}V ${losses}D`);
 
   return { days, games, wins, losses, winrate, hours, today, lateNight, maxLossStreak, avgDeaths, busiest, chart, roasts };
 }

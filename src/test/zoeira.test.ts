@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { FRASES, sortear, TITULOS } from "@/lib/frases";
 import type { RecentMatch } from "@/lib/opendota";
 import { playerRelationships } from "@/lib/ranking";
 import type { Match, MatchStat, Player } from "@/lib/store";
@@ -28,7 +29,9 @@ describe("zoeira", () => {
     );
     const z = buildZoeira([...games, m("2026-11-30T15:00:00", true)], 30, NOW);
     expect(z.busiest).toMatchObject({ label: "26/11", games: 13, wins: 6, losses: 7, weekday: 4 });
-    expect(z.roasts[0]).toBe("Jogou 13 partidas numa quinta (26/11) e perdeu 7. Tá trabalhando bem, hein KKKK 💼");
+    const fato = "Jogou 13 partidas numa quinta (26/11) e perdeu 7. ";
+    expect(z.roasts[0].startsWith(fato)).toBe(true);
+    expect(FRASES.diaUtil).toContain(z.roasts[0].slice(fato.length));
     expect(z.games).toBe(14);
     expect(z.hours).toBe(9);
   });
@@ -52,13 +55,36 @@ describe("zoeira", () => {
     expect(z.maxLossStreak).toBe(5);
     expect(z.chart).toHaveLength(14);
     expect(z.chart[13]).toMatchObject({ label: "02/12", games: 5 });
-    expect(z.roasts).toContain("Hoje já foram 5 partidas. O chefe tá sabendo? 🫣");
+    expect(z.roasts.some((r) => r.startsWith("Hoje já foram 5 partidas. "))).toBe(true);
   });
 
   it("zoa quem sumiu", () => {
     const z = buildZoeira([], 30, NOW);
     expect(z.busiest).toBeNull();
-    expect(z.roasts[0]).toMatch(/Sumiu/);
+    expect(z.roasts[0]).toMatch(/^Nenhuma partida em 30 dias\. /);
+  });
+
+  it("piada é estável no mesmo dia e muda entre jogadores", () => {
+    const games = Array.from({ length: 10 }, (_, i) => m(`2026-11-26T1${i}:00:00`, true));
+    const a1 = buildZoeira(games, 30, NOW, "111").roasts[0];
+    const a2 = buildZoeira(games, 30, NOW, "111").roasts[0];
+    expect(a1).toBe(a2);
+    const varios = new Set(["1", "2", "3", "4", "5", "6", "7", "8"].map((s) => buildZoeira(games, 30, NOW, s).roasts[0]));
+    expect(varios.size).toBeGreaterThan(1);
+  });
+});
+
+describe("banco de frases", () => {
+  it("tem 15 frases por categoria, sem repetir e sem números", () => {
+    for (const [cat, lista] of Object.entries({ ...FRASES, titulos: TITULOS })) {
+      expect(lista, cat).toHaveLength(15);
+      expect(new Set(lista).size, cat).toBe(15);
+      for (const f of lista) expect(f, `${cat}: ${f}`).not.toMatch(/\d/);
+    }
+  });
+
+  it("sorteio é determinístico", () => {
+    expect(sortear(["a", "b", "c"], "x")).toBe(sortear(["a", "b", "c"], "x"));
   });
 });
 

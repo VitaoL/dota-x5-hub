@@ -39,7 +39,8 @@ export function usePlayerSummary(accountId: number | null) {
 
 const zoeiraQuery = (accountId: number) => ({
   queryKey: ["od-zoeira", accountId],
-  queryFn: async () => buildZoeira(await fetchActivity(accountId, ZOEIRA_DAYS), ZOEIRA_DAYS),
+  queryFn: async () =>
+    buildZoeira(await fetchActivity(accountId, ZOEIRA_DAYS), ZOEIRA_DAYS, Date.now(), String(accountId)),
   staleTime: ZOEIRA_STALE,
   retry: 1,
 });

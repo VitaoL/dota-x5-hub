@@ -2,7 +2,8 @@ import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Too
 import { Flame } from "lucide-react";
 import { PlayerPhoto } from "@/components/bits";
 import type { Player } from "@/lib/store";
-import { weekdayName, type DayCount, type Zoeira } from "@/lib/zoeira";
+import { sortear, TITULOS } from "@/lib/frases";
+import { todayKeyBR, weekdayName, type DayCount, type Zoeira } from "@/lib/zoeira";
 import { cn } from "@/lib/utils";
 
 const INK_MUTED = "var(--muted-foreground)";
@@ -139,7 +140,7 @@ export function GangZoeira({
 
   return (
     <section>
-      <h2 className="font-display text-2xl font-bold">Dia de home office? 🏠💻</h2>
+      <h2 className="font-display text-2xl font-bold">{sortear(TITULOS, todayKeyBR())}</h2>
       <p className="mb-4 text-xs text-muted-foreground">
         Quem mais jogou num dia só nos últimos 30 dias, pela OpenDota.
         {loading > 0 && " Carregando…"}
