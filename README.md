@@ -2,6 +2,8 @@
 
 Ranking do X5 de Dota 2 entre amigos. React 19 + Vite + Tailwind v4 + OpenDota API + Supabase.
 
+Vai mexer no código? Leia o **[COMO-FUNCIONA.md](COMO-FUNCIONA.md)**: lá estão a lógica, o mapa das pastas e onde mudar cada coisa.
+
 ## Rodar local
 
 ```bash
@@ -30,7 +32,7 @@ A imagem do patrocinador é `public/Img/lanchester-hamburguer-vaz.png` (fica for
 
 1. Copie `.env.example` para `.env` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`.
 2. Rode o SQL de `supabase/migrations/20261202000001_init_x5_opendota.sql` no seu projeto.
-3. Em "Entrar", crie a conta do organizador. Só a primeira conta é aceita; depois disso o cadastro fecha.
+3. Em "Entrar", crie a conta do organizador. Só a primeira conta é aceita; depois disso o cadastro fecha. No site publicado essa conta já existe: peça o login da galera pra quem organiza.
 
 ## MCP `x5-opendota`
 
