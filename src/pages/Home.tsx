@@ -70,9 +70,9 @@ export function Home({ data }: { data: X5Data }) {
           </h2>
           {champs && champs.players.length > 0 ? (
             <div className="rounded-lg border border-gold/40 bg-lava p-4">
-              <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+              <div className="flex flex-wrap justify-center gap-3">
                 {champs.players.map((p) => (
-                  <a key={p.id} href={`#/jogador/${p.id}`} className="group text-center">
+                  <a key={p.id} href={`#/jogador/${p.id}`} className="group w-[30%] text-center sm:w-[18%]">
                     <PlayerPhoto
                       player={p}
                       className="aspect-square w-full rounded-md ring-2 ring-gold/60 transition group-hover:scale-[1.03] group-hover:ring-gold"
@@ -93,7 +93,7 @@ export function Home({ data }: { data: X5Data }) {
         </section>
 
         {/* Destaques */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Highlight icon={<Crown className="size-4" />} label="MVP (melhor KDA)" s={top("kda")} value={(s) => `KDA ${s.kda.toFixed(2)}`} tone="text-gold" />
           <Highlight icon={<Swords className="size-4" />} label="Matador" s={top("kills")} value={(s) => `${s.kills} abates`} tone="text-radiant" />
           <Highlight icon={<HandHelping className="size-4" />} label="Garçom" s={top("assists")} value={(s) => `${s.assists} assistências`} tone="text-silver" />
@@ -220,7 +220,9 @@ function Highlight({
           {icon}
           {label}
         </p>
-        <p className="mt-1 truncate font-display text-xl font-bold">{s?.player.nickname ?? "—"}</p>
+        <p className="mt-1 truncate font-display text-xl font-bold" title={s?.player.nickname}>
+          {s?.player.nickname ?? "—"}
+        </p>
         <p className="text-sm text-muted-foreground">{s ? value(s) : "Sem dados"}</p>
       </div>
     </a>

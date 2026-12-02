@@ -146,7 +146,7 @@ function PlayerForm({
     try {
       const s = await fetchPlayerSummary(id);
       setDotaId(String(id));
-      setChecked(`${s.personaName} · ${s.medal}`);
+      setChecked(`${s.personaName} · ${s.medal}${s.record ? ` · ${s.record.winrate}% de vitória` : ""}`);
       if (!nickname.trim()) setNickname(s.personaName);
     } catch (e) {
       setChecked(null);

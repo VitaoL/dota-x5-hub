@@ -70,10 +70,15 @@ export function formatDuration(seconds: number): string {
   return `${mins}:${secs}`;
 }
 
+/** null = a OpenDota não respondeu (erro, fora do ar ou limite de requisições). */
 async function getJson<T>(path: string): Promise<T | null> {
-  const res = await fetch(`${API_BASE}${path}`);
-  if (!res.ok) return null;
-  return (await res.json()) as T;
+  try {
+    const res = await fetch(`${API_BASE}${path}`);
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------- Perfil do jogador
@@ -102,11 +107,10 @@ export interface PlayerSummary {
   avatarUrl: string | null;
   rankTier: number | null;
   medal: string;
-  wins: number;
-  losses: number;
-  winrate: number;
-  topHeroes: TopHero[];
-  recent: RecentMatch[];
+  /** null quando a OpenDota não respondeu essa parte. */
+  record: { wins: number; losses: number; winrate: number } | null;
+  topHeroes: TopHero[] | null;
+  recent: RecentMatch[] | null;
 }
 
 export async function fetchPlayerSummary(accountId: number): Promise<PlayerSummary> {
@@ -131,15 +135,22 @@ export async function fetchPlayerSummary(accountId: number): Promise<PlayerSumma
     >(`/players/${accountId}/recentMatches`),
   ]);
 
-  if (!profile?.profile) {
+  if (!profile) {
+    throw new Error("A OpenDota não respondeu agora. Tenta atualizar daqui a pouco.");
+  }
+  if (!profile.profile) {
     throw new Error(
       "Perfil não encontrado ou privado. Ative no Dota: Configurações → Social → 'Expor dados públicos de partidas'.",
     );
   }
 
-  const wins = Number(wl?.win ?? 0);
-  const losses = Number(wl?.lose ?? 0);
-  const total = wins + losses;
+  let record: PlayerSummary["record"] = null;
+  if (wl) {
+    const wins = Number(wl.win ?? 0);
+    const losses = Number(wl.lose ?? 0);
+    const total = wins + losses;
+    record = { wins, losses, winrate: total > 0 ? Math.round((wins / total) * 100) : 0 };
+  }
 
   return {
     accountId,
@@ -147,10 +158,8 @@ export async function fetchPlayerSummary(accountId: number): Promise<PlayerSumma
     avatarUrl: profile.profile.avatarfull || null,
     rankTier: profile.rank_tier ?? null,
     medal: formatRankTier(profile.rank_tier),
-    wins,
-    losses,
-    winrate: total > 0 ? Math.round((wins / total) * 100) : 0,
-    topHeroes: (heroes ?? [])
+    record,
+    topHeroes: heroes && [...heroes]
       .filter((h) => Number(h.games) > 0)
       .sort((a, b) => Number(b.games) - Number(a.games))
       .slice(0, 3)
@@ -160,7 +169,7 @@ export async function fetchPlayerSummary(accountId: number): Promise<PlayerSumma
         wins: Number(h.win),
         winrate: Math.round((Number(h.win) / Number(h.games)) * 100),
       })),
-    recent: (recent ?? []).slice(0, 5).map((m) => ({
+    recent: recent && recent.slice(0, 5).map((m) => ({
       matchId: m.match_id,
       heroId: m.hero_id,
       kills: m.kills,

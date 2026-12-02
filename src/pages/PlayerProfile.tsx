@@ -100,16 +100,32 @@ export function PlayerProfile({ data, playerId }: { data: X5Data; playerId: stri
                   <div>
                     <p className="font-semibold">{od.data.personaName}</p>
                     <p className="text-sm text-muted-foreground">
-                      {od.data.medal} · {od.data.wins}V {od.data.losses}D ·{" "}
-                      <span className={od.data.winrate >= 50 ? "text-radiant" : "text-dire"}>{od.data.winrate}%</span>
+                      {od.data.medal}
+                      {od.data.record && (
+                        <>
+                          {" "}· {od.data.record.wins}V {od.data.record.losses}D ·{" "}
+                          <span className={od.data.record.winrate >= 50 ? "text-radiant" : "text-dire"}>
+                            {od.data.record.winrate}%
+                          </span>
+                        </>
+                      )}
                     </p>
                   </div>
                 </div>
 
+                {(!od.data.record || !od.data.topHeroes || !od.data.recent) && (
+                  <p className="rounded-md border border-dire/40 bg-dire/10 px-3 py-2 text-xs">
+                    A OpenDota não respondeu parte dos dados agora. Clica em atualizar (↻) daqui a pouco.
+                  </p>
+                )}
+
                 <div>
                   <p className="mb-2 text-xs font-semibold text-muted-foreground">Heróis que mais joga</p>
+                  {od.data.topHeroes?.length === 0 && (
+                    <p className="text-sm text-muted-foreground">Sem heróis públicos ainda.</p>
+                  )}
                   <div className="grid gap-2 sm:grid-cols-3">
-                    {od.data.topHeroes.map((h, i) => (
+                    {(od.data.topHeroes ?? []).map((h, i) => (
                       <div key={h.heroId} className="flex items-center gap-2 rounded-md bg-secondary p-2">
                         <span className="font-display text-lg font-bold text-gold">{i + 1}</span>
                         <HeroIcon heroId={h.heroId} className="w-14" />
@@ -126,7 +142,7 @@ export function PlayerProfile({ data, playerId }: { data: X5Data; playerId: stri
 
                 <div>
                   <p className="mb-2 text-xs font-semibold text-muted-foreground">Últimas 5 partidas</p>
-                  {od.data.recent.length === 0 ? (
+                  {!od.data.recent ? null : od.data.recent.length === 0 ? (
                     <p className="text-sm text-muted-foreground">Nenhuma partida recente pública.</p>
                   ) : (
                     <ul className="space-y-1">
