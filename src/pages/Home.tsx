@@ -101,7 +101,7 @@ export function Home({ data }: { data: X5Data }) {
         </div>
 
         {/* Ranking */}
-        <section className="rounded-lg border border-border bg-card">
+        <section data-tour="ranking-section" className="rounded-lg border border-border bg-card">
           <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="flex items-center gap-2 font-display text-2xl font-bold">
               <Trophy className="size-5 text-accent" /> Ranking

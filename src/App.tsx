@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Swords } from "lucide-react";
+import { HelpCircle, Swords } from "lucide-react";
 import { Toaster } from "sonner";
+import { ProductTour } from "@/components/product-tour";
 import { SEASON } from "@/config";
 import { useAuth, useX5Data } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
@@ -31,6 +32,7 @@ const NAV = [
 
 export default function App() {
   const route = useHashRoute();
+  const [tourOpen, setTourOpen] = useState(false);
   const { data, isLoading, error } = useX5Data();
   const { isAdmin, mode, session } = useAuth();
 
@@ -47,6 +49,7 @@ export default function App() {
   return (
     <div className="min-h-screen">
       <Toaster richColors position="top-right" theme="dark" />
+      <ProductTour open={tourOpen} onClose={() => setTourOpen(false)} />
 
       <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
@@ -76,6 +79,13 @@ export default function App() {
             >
               {mode === "local" ? "Local" : session ? (isAdmin ? "Organizador" : "Conta") : "Entrar"}
             </a>
+            <button
+              type="button"
+              onClick={() => setTourOpen(true)}
+              className="inline-flex cursor-pointer items-center gap-1 rounded border border-gold/40 bg-gold/10 px-2.5 py-1 text-xs font-bold text-gold hover:bg-gold/20"
+            >
+              <HelpCircle className="size-3.5" /> Dúvida
+            </button>
           </nav>
         </div>
         {mode === "local" && (

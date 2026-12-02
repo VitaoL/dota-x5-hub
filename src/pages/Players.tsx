@@ -21,7 +21,7 @@ export function Players({ data, isAdmin }: { data: X5Data; isAdmin: boolean }) {
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-10">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div data-tour="players-header" className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-4xl font-extrabold">Jogadores</h1>
         {isAdmin && editing === null && (
           <Button onClick={() => setEditing("new")}>

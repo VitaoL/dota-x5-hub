@@ -38,6 +38,7 @@ function playerImages(): Plugin {
 }
 
 export default defineConfig({
+  base: "./",
   plugins: [react(), tailwindcss(), playerImages()],
   resolve: {
     alias: {
