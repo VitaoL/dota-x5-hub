@@ -16,7 +16,15 @@ export type Categoria =
   | "mortes"
   | "sumiu"
   | "casual"
-  | "normal";
+  | "normal"
+  // Prêmios da partida (página da partida)
+  | "mvp"
+  | "feeder"
+  | "arvore"
+  | "garcom"
+  | "farm"
+  | "torre"
+  | "turista";
 
 export const FRASES: Record<Categoria, string[]> = {
   /** Muitas partidas num dia de semana (segunda a sexta). */
@@ -226,6 +234,139 @@ export const FRASES: Record<Categoria, string[]> = {
     "Nem herói, nem vilão: figurante 🎬",
     "Tão discreto que ninguém viu ele jogar 🫥",
     "Médio-médio, nota cinco 📝",
+  ],
+
+  /** Partida: melhor do time que ganhou. */
+  mvp: [
+    "Carregou o time nas costas e ainda pediu desculpa 🎒",
+    "Joga como se tivesse lido o patch inteiro 📜",
+    "O resto do time só assistiu de camarote 🍿",
+    "Alguém confere se não é smurf 🕵️",
+    "Pode cobrar ingresso pelo replay 🎟️",
+    "Hoje a mão tava abençoada 🙏",
+    "Fez o básico: ganhou o jogo sozinho 👑",
+    "O time adversário pediu autógrafo ✍️",
+    "Merece estátua na base 🗿",
+    "Jogou de olho fechado e mesmo assim amassou 😎",
+    "O coach que nunca cobrou nada 🧢",
+    "Foi lá e resolveu, sem mimimi ✅",
+    "Hoje ninguém segurou 🚀",
+    "Se tivesse salário pedia aumento 💰",
+    "Tá liberado pra se achar até a próxima partida 😤",
+  ],
+
+  /** Partida: quem mais morreu. */
+  feeder: [
+    "Patrocinador oficial do time inimigo 💰",
+    "A fonte já reserva o lugar dele 🪦",
+    "Passou mais tempo na tela cinza que no mapa ⚫",
+    "O inimigo comprou os itens com o ouro dele 🛍️",
+    "Morreu tanto que virou fantasminha 👻",
+    "Corre pro inimigo como se fosse abraço 🤗",
+    "Delivery de ouro, entrega grátis 🛵",
+    "Kamikaze de carteirinha 🪂",
+    "O botão de buyback pediu férias 🔘",
+    "Cartão fidelidade do cemitério 💳",
+    "Feed com sabor de quem tava tentando 🍲",
+    "Doação de MMR com recibo e tudo 🧾",
+    "Ajudou bastante… o outro time 🙃",
+    "Vê herói inimigo e vai cumprimentar 👋",
+    "O respawn já sabe o nome dele 🔁",
+  ],
+
+  /** Partida: quem menos participou das abates do time. */
+  arvore: [
+    "Contador oficial de árvores da selva 🌳",
+    "Tava farmando a jungle enquanto o time brigava 🪓",
+    "Teamfight? Nunca ouvi falar 🤷",
+    "Chegou na briga quando já tinha acabado 🐢",
+    "Tá de home office dentro do Dota 🏠",
+    "Jogou outro jogo no mesmo mapa 🎮",
+    "Ficou de espectador com o herói na mão 👀",
+    "Conheceu cada árvore pelo nome 🌲",
+    "O minimapa ele nem abriu 🗺️",
+    "Tava no banheiro? Pode falar 🚽",
+    "Participação especial, bem especial mesmo 🎬",
+    "Lenhador profissional, guerreiro amador 🪵",
+    "Se escondeu tão bem que o time também não achou 🫥",
+    "Foi buscar o courier e não voltou 🐴",
+    "Farmou paz e tranquilidade 🧘",
+  ],
+
+  /** Partida: mais assistências. */
+  garcom: [
+    "Serviu a mesa inteira e não comeu nada 🍽️",
+    "Garçom de restaurante cinco estrelas 🤵",
+    "Entrega o abate na bandeja 🛎️",
+    "Fez o trabalho sujo e os outros levaram a fama 🧹",
+    "Suporte raiz, sem ego 🫶",
+    "Toda abate do time tinha a digital dele 🖐️",
+    "Coração de mãe: sempre cabe mais um ❤️",
+    "Assistência é o novo abate 🤝",
+    "O time agradece, o placar nem tanto 📋",
+    "Passe de calcanhar a partida toda ⚽",
+    "Ajudou todo mundo menos a si mesmo 🙏",
+    "Serviço de quarto o dia inteiro 🛏️",
+    "Gorjeta merecida, ninguém pagou 💸",
+    "Sem ele ninguém matava ninguém 🧩",
+    "Humildade em forma de herói 🙇",
+  ],
+
+  /** Partida: maior patrimônio. */
+  farm: [
+    "Farmou como se o jogo fosse de fazenda 🚜",
+    "Ficou rico e esqueceu dos pobres do time 💰",
+    "Banco central do Radiant e do Dire 🏦",
+    "Inventário de milionário 💎",
+    "O ouro sobrou, a vontade de lutar faltou? 🤔",
+    "Agronegócio forte nessa partida 🌾",
+    "Se o Dota tivesse imposto ele pagava mais 🧾",
+    "Lane farm, jungle farm, farm farm 🧑‍🌾",
+    "Rico de dar inveja no Alchemist 🧪",
+    "Juntou ouro igual tio no fim de ano 🎅",
+    "O creep via ele e já se entregava 🐑",
+    "Quem tem farm tem tudo 🤑",
+    "Comprou o mapa inteiro e ainda sobrou troco 🗺️",
+    "Investidor de longo prazo 📈",
+    "Ouro não traz felicidade, mas traz item 🛒",
+  ],
+
+  /** Partida: mais dano em torre. */
+  torre: [
+    "Demolidor oficial da galera 🏗️",
+    "Odeia torre mais que segunda-feira 🗼",
+    "Empreiteira de demolição contratada 🚧",
+    "Push é vida, teamfight é opcional 🏃",
+    "Ninguém viu, mas a torre caiu 🤫",
+    "Derrubou mais prédio que terremoto 🌋",
+    "Arquiteto do caos 🧱",
+    "Torre em pé é afronta pessoal 😤",
+    "Engenheiro civil ao contrário 👷",
+    "Rat Dota com orgulho 🐀",
+    "Bateu na torre até ela pedir arrego 🔨",
+    "Objetivo acima de tudo 🎯",
+    "O Ancient já tava com medo 😨",
+    "Mestre de obras, só que destruindo 🚜",
+    "Pegou a planta da base e foi derrubando 📐",
+  ],
+
+  /** Partida: menos dano em herói. */
+  turista: [
+    "Veio passear e tirar foto do mapa 📸",
+    "Dano de travesseiro 🛏️",
+    "Bateu no inimigo com carinho 🥰",
+    "Pacifista convicto ☮️",
+    "O inimigo nem percebeu que ele tava lá 🫥",
+    "Dano de pena de galinha 🪶",
+    "Turista com pulseirinha de hotel 🏨",
+    "Veio de excursão e voltou cedo 🚌",
+    "Assinou tratado de paz com o time inimigo 🕊️",
+    "Batia igual criança no jardim de infância 👶",
+    "Abraço de urso sem o urso 🧸",
+    "Dano simbólico, presença simbólica 🎭",
+    "Tava de férias e ninguém avisou 🏖️",
+    "Herói decorativo da partida 🪴",
+    "Se dano fosse dinheiro tava falido 💸",
   ],
 };
 

@@ -101,7 +101,11 @@ export function MatchCard({
         </span>
       </div>
 
-      <div className="flex items-center justify-center gap-4 bg-secondary/60 py-3 font-display">
+      <a
+        href={`#/partida/${match.id}`}
+        title="Ver resumo da partida"
+        className="flex items-center justify-center gap-4 bg-secondary/60 py-3 font-display transition hover:bg-secondary"
+      >
         <span className={cn("text-sm font-bold text-radiant", match.winner === "radiant" && "text-glow")}>
           Radiant {match.winner === "radiant" && "🏆"}
         </span>
@@ -111,7 +115,7 @@ export function MatchCard({
         <span className={cn("text-sm font-bold text-dire", match.winner === "dire" && "text-glow")}>
           {match.winner === "dire" && "🏆"} Dire
         </span>
-      </div>
+      </a>
 
       <div className="grid gap-3 p-3 sm:grid-cols-2">
         {(["radiant", "dire"] as const).map((team) => (
@@ -140,6 +144,13 @@ export function MatchCard({
           </ul>
         ))}
       </div>
+
+      <a
+        href={`#/partida/${match.id}`}
+        className="block border-t border-border px-4 py-2 text-center text-sm font-semibold text-gold transition hover:bg-secondary/60"
+      >
+        Ver resumo da partida: MVP, feeder e zoeira →
+      </a>
 
       {onDelete && (
         <div className="flex justify-end gap-2 border-t border-border px-3 py-2">

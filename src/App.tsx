@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { Home } from "@/pages/Home";
 import { Login } from "@/pages/Login";
 import { Matches } from "@/pages/Matches";
+import { MatchView } from "@/pages/MatchView";
 import { PlayerProfile } from "@/pages/PlayerProfile";
 import { Players } from "@/pages/Players";
 
@@ -27,7 +28,7 @@ function useHashRoute() {
 
 const NAV = [
   { href: "#/jogadores", label: "Jogadores", match: (r: string) => r.startsWith("/jogador") },
-  { href: "#/partidas", label: "Partidas", match: (r: string) => r === "/partidas" },
+  { href: "#/partidas", label: "Partidas", match: (r: string) => r.startsWith("/partida") },
 ];
 
 export default function App() {
@@ -44,6 +45,7 @@ export default function App() {
   else if (route === "/jogadores") page = <Players data={data} isAdmin={isAdmin} />;
   else if (route.startsWith("/jogador/")) page = <PlayerProfile data={data} playerId={route.slice("/jogador/".length)} />;
   else if (route === "/partidas") page = <Matches data={data} isAdmin={isAdmin} />;
+  else if (route.startsWith("/partida/")) page = <MatchView data={data} matchId={route.slice("/partida/".length)} />;
   else page = <Home data={data} />;
 
   return (

@@ -3,6 +3,7 @@ import { FRASES, sortear, TITULOS } from "@/lib/frases";
 import type { RecentMatch } from "@/lib/opendota";
 import { playerRelationships } from "@/lib/ranking";
 import type { Match, MatchStat, Player } from "@/lib/store";
+import { buildMatchReport } from "@/lib/partida";
 import { buildZoeira } from "@/lib/zoeira";
 
 /** Epoch (s) de uma data/hora no horário de Brasília (UTC-3). */
@@ -109,5 +110,41 @@ describe("parça, freguês e pai no X5", () => {
     expect(rel.bestBuddy).toMatchObject({ friend: { id: "parca" }, wins: 2 });
     expect(rel.fregues).toMatchObject({ friend: { id: "fregues" }, wins: 2, games: 2 });
     expect(rel.nemesis).toMatchObject({ friend: { id: "pai" }, losses: 1 });
+  });
+});
+
+describe("resumo da partida", () => {
+  const M: Match = {
+    id: "m1", externalMatchId: "1", title: "", playedAt: "2026-12-01", durationSec: 2400, winner: "radiant", radiantScore: 30, direScore: 10, createdAt: "",
+  };
+  const S = (pid: string, team: "radiant" | "dire", k: number, d: number, a: number, extra: Partial<MatchStat> = {}): MatchStat => ({
+    matchId: "m1", playerId: pid, team, heroId: 1, heroName: "", kills: k, deaths: d, assists: a, gpm: 0, xpm: 0, heroDamage: 10000, towerDamage: 0, netWorth: 10000, ...extra,
+  });
+
+  it("dá MVP, feeder, árvore, garçom, farm, demolidor e turista", () => {
+    const stats = [
+      S("mvp", "radiant", 15, 1, 10, { heroDamage: 40000, netWorth: 30000 }),
+      S("garcom", "radiant", 3, 2, 20),
+      S("arvore", "radiant", 2, 3, 1),
+      S("torre", "radiant", 5, 4, 5, { towerDamage: 9000 }),
+      S("outro", "radiant", 5, 2, 5),
+      S("feeder", "dire", 1, 14, 2),
+      S("turista", "dire", 2, 5, 3, { heroDamage: 1500 }),
+    ];
+    const r = buildMatchReport(M, stats);
+    const who = Object.fromEntries(r.awards.map((a) => [a.key, a.playerId]));
+    expect(who).toEqual({ mvp: "mvp", feeder: "feeder", arvore: "arvore", garcom: "garcom", farm: "mvp", torre: "torre", turista: "turista" });
+    expect(r.teamKills).toEqual({ radiant: 30, dire: 3 });
+    expect(r.awards.find((a) => a.key === "arvore")!.fato).toBe("Participou de só 10% das abates do time");
+    for (const a of r.awards) expect(FRASES[a.key]).toContain(a.frase);
+    expect(buildMatchReport(M, stats).awards.map((a) => a.frase)).toEqual(r.awards.map((a) => a.frase));
+  });
+
+  it("sem dados de dano/ouro (partida antiga) não inventa prêmio", () => {
+    const stats = [S("a", "radiant", 1, 1, 1, { heroDamage: 0, netWorth: 0 }), S("b", "dire", 0, 1, 0, { heroDamage: 0, netWorth: 0 })];
+    const keys = buildMatchReport(M, stats).awards.map((a) => a.key);
+    expect(keys).not.toContain("farm");
+    expect(keys).not.toContain("torre");
+    expect(keys).not.toContain("turista");
   });
 });
