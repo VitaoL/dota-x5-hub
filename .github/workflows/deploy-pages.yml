@@ -35,6 +35,10 @@ jobs:
 
       - name: Build static site
         run: npm run build
+        env:
+          # Chave publishable: é pública (vai pro navegador). A segurança vem das policies (RLS) do banco.
+          VITE_SUPABASE_URL: https://ypfyaumwwglyehmiqeuc.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_HSn2Zj7tgISKcCYPaTzQ2Q_v80EaMd-
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
