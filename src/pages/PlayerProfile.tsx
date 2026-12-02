@@ -1,0 +1,197 @@
+import { useMemo } from "react";
+import { ArrowLeft, ExternalLink, RefreshCw } from "lucide-react";
+import { Empty, HeroIcon, HeroName, MatchCard, PlayerPhoto } from "@/components/bits";
+import { Button } from "@/components/ui/button";
+import { usePlayerSummary } from "@/lib/hooks";
+import { formatDuration } from "@/lib/opendota";
+import { buildStandings } from "@/lib/ranking";
+import type { X5Data } from "@/lib/store";
+import { cn } from "@/lib/utils";
+
+export function PlayerProfile({ data, playerId }: { data: X5Data; playerId: string }) {
+  const player = data.players.find((p) => p.id === playerId);
+  const standing = useMemo(
+    () => (player ? buildStandings([player], data.matches, data.stats)[0] : null),
+    [player, data],
+  );
+  const od = usePlayerSummary(player?.dotaAccountId ?? null);
+
+  if (!player || !standing) {
+    return (
+      <main className="mx-auto max-w-6xl px-4 py-10">
+        <Empty>Esse jogador não existe (ou foi removido).</Empty>
+      </main>
+    );
+  }
+
+  const myMatchIds = new Set(data.stats.filter((s) => s.playerId === player.id).map((s) => s.matchId));
+  const myMatches = data.matches.filter((m) => myMatchIds.has(m.id));
+
+  return (
+    <main className="mx-auto max-w-6xl space-y-8 px-4 py-8">
+      <a href="#/jogadores" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-gold">
+        <ArrowLeft className="size-4" /> Jogadores
+      </a>
+
+      <section className="grid gap-6 md:grid-cols-[minmax(0,340px)_1fr]">
+        <PlayerPhoto player={player} className="aspect-square w-full rounded-lg ring-2 ring-gold/40" />
+        <div className="space-y-4">
+          <div>
+            <h1 className="font-display text-4xl font-extrabold">{player.nickname}</h1>
+            {player.hero && (
+              <p className="mt-2 inline-flex rounded-full border border-accent/40 bg-accent/10 px-3 py-0.5 text-xs font-bold uppercase tracking-wider text-accent">
+                {player.hero}
+              </p>
+            )}
+            {player.description && <p className="mt-3 whitespace-pre-line">{player.description}</p>}
+          </div>
+
+          <div>
+            <h2 className="mb-2 text-xs font-bold uppercase tracking-wider text-gold">No X5 da galera</h2>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <Stat label="Jogos" value={standing.games} />
+              <Stat label="Vitórias" value={`${standing.wins} (${standing.winrate}%)`} />
+              <Stat label="K / D / A" value={`${standing.kills}/${standing.deaths}/${standing.assists}`} />
+              <Stat label="KDA" value={standing.kda.toFixed(2)} tone="text-gold" />
+            </div>
+            {standing.heroes.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {standing.heroes.slice(0, 6).map((h) => (
+                  <span key={h.heroId} className="flex items-center gap-1.5 rounded-md bg-secondary py-1 pl-1 pr-2 text-xs">
+                    <HeroIcon heroId={h.heroId} className="w-8" />
+                    <HeroName heroId={h.heroId} fallback={h.heroName} /> ×{h.games}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* OpenDota */}
+          <div className="rounded-lg border border-border bg-card p-4">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-gold">Na OpenDota</h2>
+              {player.dotaAccountId && (
+                <div className="flex items-center gap-1">
+                  <Button size="sm" variant="ghost" onClick={() => od.refetch()} disabled={od.isFetching} aria-label="Atualizar">
+                    <RefreshCw className={cn("size-4", od.isFetching && "animate-spin")} />
+                  </Button>
+                  <a
+                    href={`https://www.opendota.com/players/${player.dotaAccountId}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-gold"
+                  >
+                    Abrir <ExternalLink className="size-3" />
+                  </a>
+                </div>
+              )}
+            </div>
+
+            {!player.dotaAccountId ? (
+              <p className="text-sm text-muted-foreground">Sem ID do Dota cadastrado. Pede pro organizador colocar.</p>
+            ) : od.isLoading ? (
+              <p className="text-sm text-muted-foreground">Buscando na OpenDota…</p>
+            ) : od.error ? (
+              <p className="text-sm text-dire">{(od.error as Error).message}</p>
+            ) : od.data ? (
+              <div className="space-y-4">
+                <div className="flex items-center gap-3">
+                  {od.data.avatarUrl && <img src={od.data.avatarUrl} alt="" className="size-12 rounded-md" />}
+                  <div>
+                    <p className="font-semibold">{od.data.personaName}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {od.data.medal} · {od.data.wins}V {od.data.losses}D ·{" "}
+                      <span className={od.data.winrate >= 50 ? "text-radiant" : "text-dire"}>{od.data.winrate}%</span>
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-2 text-xs font-semibold text-muted-foreground">Heróis que mais joga</p>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {od.data.topHeroes.map((h, i) => (
+                      <div key={h.heroId} className="flex items-center gap-2 rounded-md bg-secondary p-2">
+                        <span className="font-display text-lg font-bold text-gold">{i + 1}</span>
+                        <HeroIcon heroId={h.heroId} className="w-14" />
+                        <div className="min-w-0 text-xs">
+                          <p className="truncate font-semibold"><HeroName heroId={h.heroId} /></p>
+                          <p className="text-muted-foreground">
+                            {h.games} jogos · {h.winrate}%
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-2 text-xs font-semibold text-muted-foreground">Últimas 5 partidas</p>
+                  {od.data.recent.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">Nenhuma partida recente pública.</p>
+                  ) : (
+                    <ul className="space-y-1">
+                      {od.data.recent.map((m) => (
+                        <li key={m.matchId}>
+                          <a
+                            href={`https://www.opendota.com/matches/${m.matchId}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-secondary"
+                          >
+                            <span
+                              className={cn(
+                                "w-6 text-center text-xs font-bold",
+                                m.won ? "text-radiant" : "text-dire",
+                              )}
+                            >
+                              {m.won ? "V" : "D"}
+                            </span>
+                            <HeroIcon heroId={m.heroId} className="w-12" />
+                            <span className="min-w-0 flex-1 truncate">
+                              <HeroName heroId={m.heroId} />
+                            </span>
+                            <span className="tabular-nums">
+                              {m.kills}/{m.deaths}/{m.assists}
+                            </span>
+                            <span className="hidden w-12 text-right text-xs text-muted-foreground sm:inline">
+                              {formatDuration(m.durationSec)}
+                            </span>
+                            <span className="w-20 text-right text-xs text-muted-foreground">
+                              {new Date(m.startedAt * 1000).toLocaleDateString("pt-BR")}
+                            </span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2 className="mb-4 font-display text-2xl font-bold">Partidas no X5</h2>
+        {myMatches.length === 0 ? (
+          <Empty>Ainda não jogou nenhum X5 registrado.</Empty>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            {myMatches.map((m) => (
+              <MatchCard key={m.id} match={m} stats={data.stats} players={data.players} />
+            ))}
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
+  return (
+    <div className="rounded-md bg-secondary p-3">
+      <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p className={cn("font-display text-xl font-bold", tone)}>{value}</p>
+    </div>
+  );
+}
