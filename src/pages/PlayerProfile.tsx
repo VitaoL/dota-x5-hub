@@ -2,9 +2,10 @@ import { useMemo } from "react";
 import { ArrowLeft, ExternalLink, RefreshCw } from "lucide-react";
 import { Empty, HeroIcon, HeroName, MatchCard, PlayerPhoto } from "@/components/bits";
 import { Button } from "@/components/ui/button";
-import { usePlayerSummary } from "@/lib/hooks";
+import { ZoeiraCard } from "@/components/zoeira";
+import { usePlayerSummary, useZoeira } from "@/lib/hooks";
 import { formatDuration } from "@/lib/opendota";
-import { buildStandings } from "@/lib/ranking";
+import { buildStandings, playerRelationships, type FriendRelation } from "@/lib/ranking";
 import type { X5Data } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +16,11 @@ export function PlayerProfile({ data, playerId }: { data: X5Data; playerId: stri
     [player, data],
   );
   const od = usePlayerSummary(player?.dotaAccountId ?? null);
+  const zo = useZoeira(player?.dotaAccountId ?? null);
+  const rel = useMemo(
+    () => (player ? playerRelationships(player.id, data.players, data.matches, data.stats) : null),
+    [player, data],
+  );
 
   if (!player || !standing) {
     return (
@@ -181,11 +187,58 @@ export function PlayerProfile({ data, playerId }: { data: X5Data; playerId: stri
                     </ul>
                   )}
                 </div>
+
+                {od.data.lanes && od.data.lanes.length > 0 && (
+                  <div>
+                    <p className="mb-2 text-xs font-semibold text-muted-foreground">Onde joga (na vida toda)</p>
+                    <ul className="space-y-1.5">
+                      {od.data.lanes.map((l) => (
+                        <li key={l.role} className="text-sm">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="font-semibold">{l.label}</span>
+                            <span className="text-xs text-muted-foreground">
+                              {l.sharePct}% · {l.winrate}% de vitória
+                            </span>
+                          </div>
+                          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-secondary">
+                            <div className="h-full rounded-full bg-gold" style={{ width: `${l.sharePct}%` }} />
+                          </div>
+                          {l === od.data!.lanes![0] && <p className="mt-0.5 text-xs text-muted-foreground">{l.joke}</p>}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {od.data.abandons !== null && od.data.abandons > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    🏃 Abandonou {od.data.abandons} {od.data.abandons === 1 ? "partida" : "partidas"} na vida. Ragequit registrado.
+                  </p>
+                )}
               </div>
             ) : null}
           </div>
         </div>
       </section>
+
+      {player.dotaAccountId &&
+        (zo.data ? (
+          <ZoeiraCard z={zo.data} />
+        ) : zo.isLoading ? (
+          <p className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">
+            Puxando a ficha corrida na OpenDota…
+          </p>
+        ) : zo.error ? (
+          <p className="rounded-lg border border-dire/40 bg-dire/10 p-4 text-sm">{(zo.error as Error).message}</p>
+        ) : null)}
+
+      {rel && (rel.bestBuddy || rel.fregues || rel.nemesis) && (
+        <section className="grid gap-3 sm:grid-cols-3">
+          <Relation title="Parça da sorte 🤝" r={rel.bestBuddy} text={(r) => `${r.wins} vitórias juntos (${r.winrate}%)`} />
+          <Relation title="Freguês 😎" r={rel.fregues} text={(r) => `ganhou ${r.wins} de ${r.games} contra ele`} />
+          <Relation title="Pai no X5 😭" r={rel.nemesis} text={(r) => `perdeu ${r.losses} de ${r.games} contra ele`} />
+        </section>
+      )}
 
       <section>
         <h2 className="mb-4 font-display text-2xl font-bold">Partidas no X5</h2>
@@ -200,6 +253,35 @@ export function PlayerProfile({ data, playerId }: { data: X5Data; playerId: stri
         )}
       </section>
     </main>
+  );
+}
+
+function Relation({
+  title,
+  r,
+  text,
+}: {
+  title: string;
+  r: FriendRelation | null;
+  text: (r: FriendRelation) => string;
+}) {
+  return (
+    <div className="flex items-center gap-3 rounded-lg border border-border bg-card p-3">
+      {r && <PlayerPhoto player={r.friend} className="size-12 shrink-0 rounded-md text-sm" />}
+      <div className="min-w-0">
+        <p className="text-xs font-bold uppercase tracking-wider text-gold">{title}</p>
+        {r ? (
+          <>
+            <a href={`#/jogador/${r.friend.id}`} className="block truncate font-semibold hover:text-gold">
+              {r.friend.nickname}
+            </a>
+            <p className="text-xs text-muted-foreground">{text(r)}</p>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">Ainda ninguém</p>
+        )}
+      </div>
+    </div>
   );
 }
 

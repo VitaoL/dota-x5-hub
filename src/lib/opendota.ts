@@ -81,7 +81,7 @@ async function getJson<T>(path: string): Promise<T | null> {
   }
 }
 
-// ---------------------------------------------------------------- Perfil do jogador
+// ---------------------------------------------------------------- Perfil
 
 export interface RecentMatch {
   matchId: number;
@@ -101,6 +101,15 @@ export interface TopHero {
   winrate: number;
 }
 
+export interface LaneStat {
+  role: 1 | 2 | 3 | 4;
+  label: string;
+  joke: string;
+  games: number;
+  sharePct: number;
+  winrate: number;
+}
+
 export interface PlayerSummary {
   accountId: number;
   personaName: string;
@@ -111,28 +120,62 @@ export interface PlayerSummary {
   record: { wins: number; losses: number; winrate: number } | null;
   topHeroes: TopHero[] | null;
   recent: RecentMatch[] | null;
+  lanes: LaneStat[] | null;
+  /** Partidas abandonadas na vida (ragequit). */
+  abandons: number | null;
+}
+
+const LANE_META: Record<1 | 2 | 3 | 4, { label: string; joke: string }> = {
+  1: { label: "Safe lane", joke: "Farma 40 minutos e reclama do time" },
+  2: { label: "Mid", joke: "Perdeu a lane? Culpa do suporte" },
+  3: { label: "Offlane", joke: "Gosta de apanhar e arrumar confusão" },
+  4: { label: "Selva / roaming", joke: "Sumido no mato passeando" },
+};
+
+interface RawMatchRow {
+  match_id: number;
+  hero_id: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  player_slot: number;
+  radiant_win: boolean;
+  duration: number;
+  start_time: number;
+}
+
+function mapRow(m: RawMatchRow): RecentMatch {
+  return {
+    matchId: m.match_id,
+    heroId: m.hero_id,
+    kills: Number(m.kills ?? 0),
+    deaths: Number(m.deaths ?? 0),
+    assists: Number(m.assists ?? 0),
+    won: m.player_slot < 128 === m.radiant_win,
+    durationSec: Number(m.duration ?? 0),
+    startedAt: Number(m.start_time ?? 0),
+  };
+}
+
+/** Todas as partidas dos últimos `days` dias (1 requisição só, usada na zoeira). */
+export async function fetchActivity(accountId: number, days = 30): Promise<RecentMatch[]> {
+  const rows = await getJson<RawMatchRow[]>(`/players/${accountId}/matches?date=${days}`);
+  if (!rows) throw new Error("A OpenDota não respondeu agora. Tenta atualizar daqui a pouco.");
+  return rows.map(mapRow);
 }
 
 export async function fetchPlayerSummary(accountId: number): Promise<PlayerSummary> {
-  const [profile, wl, heroes, recent] = await Promise.all([
+  const [profile, wl, heroes, recent, counts] = await Promise.all([
     getJson<{ profile?: { personaname?: string; avatarfull?: string }; rank_tier?: number | null }>(
       `/players/${accountId}`,
     ),
     getJson<{ win: number; lose: number }>(`/players/${accountId}/wl`),
     getJson<{ hero_id: number | string; games: number; win: number }[]>(`/players/${accountId}/heroes`),
-    getJson<
-      {
-        match_id: number;
-        hero_id: number;
-        kills: number;
-        deaths: number;
-        assists: number;
-        player_slot: number;
-        radiant_win: boolean;
-        duration: number;
-        start_time: number;
-      }[]
-    >(`/players/${accountId}/recentMatches`),
+    getJson<RawMatchRow[]>(`/players/${accountId}/recentMatches`),
+    getJson<{
+      lane_role?: Record<string, { games: number; win: number }>;
+      leaver_status?: Record<string, { games: number; win: number }>;
+    }>(`/players/${accountId}/counts`),
   ]);
 
   if (!profile) {
@@ -152,6 +195,36 @@ export async function fetchPlayerSummary(accountId: number): Promise<PlayerSumma
     record = { wins, losses, winrate: total > 0 ? Math.round((wins / total) * 100) : 0 };
   }
 
+  // lane_role "0" = desconhecida (partida sem parse); fica de fora.
+  let lanes: LaneStat[] | null = null;
+  if (counts?.lane_role) {
+    const roles = [1, 2, 3, 4] as const;
+    const total = roles.reduce((s, r) => s + Number(counts.lane_role?.[r]?.games ?? 0), 0);
+    if (total > 0) {
+      lanes = roles
+        .map((r) => {
+          const g = Number(counts.lane_role?.[r]?.games ?? 0);
+          const w = Number(counts.lane_role?.[r]?.win ?? 0);
+          return {
+            role: r,
+            ...LANE_META[r],
+            games: g,
+            sharePct: Math.round((g / total) * 100),
+            winrate: g ? Math.round((w / g) * 100) : 0,
+          };
+        })
+        .filter((l) => l.games > 0)
+        .sort((a, b) => b.games - a.games);
+    }
+  }
+
+  // leaver_status >= 2 = abandonou a partida.
+  const abandons = counts?.leaver_status
+    ? Object.entries(counts.leaver_status)
+        .filter(([k]) => Number(k) >= 2)
+        .reduce((s, [, v]) => s + Number(v?.games ?? 0), 0)
+    : null;
+
   return {
     accountId,
     personaName: profile.profile.personaname || `Jogador #${accountId}`,
@@ -159,26 +232,21 @@ export async function fetchPlayerSummary(accountId: number): Promise<PlayerSumma
     rankTier: profile.rank_tier ?? null,
     medal: formatRankTier(profile.rank_tier),
     record,
-    topHeroes: heroes && [...heroes]
-      .filter((h) => Number(h.games) > 0)
-      .sort((a, b) => Number(b.games) - Number(a.games))
-      .slice(0, 3)
-      .map((h) => ({
-        heroId: Number(h.hero_id),
-        games: Number(h.games),
-        wins: Number(h.win),
-        winrate: Math.round((Number(h.win) / Number(h.games)) * 100),
-      })),
-    recent: recent && recent.slice(0, 5).map((m) => ({
-      matchId: m.match_id,
-      heroId: m.hero_id,
-      kills: m.kills,
-      deaths: m.deaths,
-      assists: m.assists,
-      won: m.player_slot < 128 === m.radiant_win,
-      durationSec: m.duration,
-      startedAt: m.start_time,
-    })),
+    topHeroes:
+      heroes &&
+      [...heroes]
+        .filter((h) => Number(h.games) > 0)
+        .sort((a, b) => Number(b.games) - Number(a.games))
+        .slice(0, 3)
+        .map((h) => ({
+          heroId: Number(h.hero_id),
+          games: Number(h.games),
+          wins: Number(h.win),
+          winrate: Math.round((Number(h.win) / Number(h.games)) * 100),
+        })),
+    recent: recent && recent.slice(0, 5).map(mapRow),
+    lanes,
+    abandons,
   };
 }
 

@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import { Crown, HandHelping, Skull, Swords, Trophy } from "lucide-react";
 import { Empty, MatchCard, PlayerPhoto } from "@/components/bits";
+import { GangZoeira } from "@/components/zoeira";
 import { SEASON } from "@/config";
+import { useGangZoeira } from "@/lib/hooks";
 import { imageUrl, SPONSOR_IMAGE } from "@/lib/images";
 import { buildStandings, latestChampions, sortStandings, type SortKey, type Standing } from "@/lib/ranking";
 import type { X5Data } from "@/lib/store";
@@ -20,6 +22,7 @@ export function Home({ data }: { data: X5Data }) {
   const sorted = sortStandings(standings, tab);
   const champs = latestChampions(data.players, data.matches, data.stats);
   const top = (k: SortKey) => sortStandings(standings, k)[0];
+  const gang = useGangZoeira(data.players);
 
   return (
     <main>
@@ -99,6 +102,8 @@ export function Home({ data }: { data: X5Data }) {
           <Highlight icon={<HandHelping className="size-4" />} label="Garçom" s={top("assists")} value={(s) => `${s.assists} assistências`} tone="text-silver" />
           <Highlight icon={<Skull className="size-4" />} label="Rei do feed" s={top("deaths")} value={(s) => `${s.deaths} mortes 💀`} tone="text-dire" />
         </div>
+
+        <GangZoeira rows={gang.rows} loading={gang.loading} failed={gang.failed} />
 
         {/* Ranking */}
         <section data-tour="ranking-section" className="rounded-lg border border-border bg-card">

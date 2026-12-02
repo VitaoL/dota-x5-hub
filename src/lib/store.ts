@@ -197,6 +197,7 @@ function supabaseStore(): X5Store {
 const LOCAL_KEY = "x5-hub:v1";
 
 const SEED_PLAYERS: PlayerInput[] = [
+  { nickname: "Aquino", dotaAccountId: 14891004, photo: null, hero: null, description: "Aquinozord na OpenDota" },
   { nickname: "Andrezaoquebra", dotaAccountId: null, photo: "andrezaoquebra-earth-spirit.png", hero: "Earth Spirit", description: null },
   { nickname: "Barney Barney", dotaAccountId: null, photo: "barney-barney-techies.png", hero: "Techies", description: null },
   { nickname: "Boca Fofa", dotaAccountId: null, photo: "boca-fofa-todos-herois.png", hero: "Todos os heróis", description: null },

@@ -81,3 +81,75 @@ export function latestChampions(
     .filter((p): p is Player => Boolean(p));
   return { match: latest, players: winners };
 }
+
+export interface FriendRelation {
+  friend: Player;
+  wins: number;
+  losses: number;
+  games: number;
+  winrate: number;
+}
+
+/** Calcula Parça da Sorte (mesmo time), Freguês Oficial e Pai no X5 (times opostos). */
+export function playerRelationships(
+  playerId: string,
+  players: Player[],
+  matches: Match[],
+  stats: MatchStat[],
+): {
+  bestBuddy: FriendRelation | null;
+  fregues: FriendRelation | null;
+  nemesis: FriendRelation | null;
+} {
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const winners = new Map(matches.map((m) => [m.id, m.winner]));
+  const together = new Map<string, { wins: number; games: number }>();
+  const versus = new Map<string, { wins: number; games: number }>();
+
+  const myRows = stats.filter((s) => s.playerId === playerId && winners.has(s.matchId));
+  for (const mine of myRows) {
+    const won = winners.get(mine.matchId) === mine.team;
+    const others = stats.filter((s) => s.matchId === mine.matchId && s.playerId !== playerId);
+    for (const o of others) {
+      if (!byId.has(o.playerId)) continue;
+      if (o.team === mine.team) {
+        const cur = together.get(o.playerId) ?? { wins: 0, games: 0 };
+        cur.games += 1;
+        if (won) cur.wins += 1;
+        together.set(o.playerId, cur);
+      } else {
+        const cur = versus.get(o.playerId) ?? { wins: 0, games: 0 };
+        cur.games += 1;
+        if (won) cur.wins += 1;
+        versus.set(o.playerId, cur);
+      }
+    }
+  }
+
+  const toRel = (id: string, v: { wins: number; games: number }): FriendRelation => ({
+    friend: byId.get(id)!,
+    wins: v.wins,
+    losses: v.games - v.wins,
+    games: v.games,
+    winrate: Math.round((v.wins / v.games) * 100),
+  });
+
+  const buddies = [...together.entries()]
+    .map(([id, v]) => toRel(id, v))
+    .filter((r) => r.wins > 0)
+    .sort((a, b) => b.wins - a.wins || b.winrate - a.winrate);
+
+  const rivals = [...versus.entries()].map(([id, v]) => toRel(id, v));
+  const fregueses = rivals
+    .filter((r) => r.wins > r.losses)
+    .sort((a, b) => b.wins - a.wins || b.winrate - a.winrate);
+  const nemeses = rivals
+    .filter((r) => r.losses > r.wins)
+    .sort((a, b) => b.losses - a.losses || a.winrate - b.winrate);
+
+  return {
+    bestBuddy: buddies[0] ?? null,
+    fregues: fregueses[0] ?? null,
+    nemesis: nemeses[0] ?? null,
+  };
+}

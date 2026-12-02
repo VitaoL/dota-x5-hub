@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
-import { fetchPlayerSummary, loadHeroes } from "@/lib/opendota";
-import { store, type X5Data } from "@/lib/store";
+import { fetchActivity, fetchPlayerSummary, loadHeroes } from "@/lib/opendota";
+import { store, type Player, type X5Data } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
+import { buildZoeira, type Zoeira } from "@/lib/zoeira";
 
 const DATA_KEY = ["x5-data"];
+const ZOEIRA_DAYS = 30;
+const ZOEIRA_STALE = 30 * 60 * 1000;
 
 export function useX5Data() {
   return useQuery<X5Data>({ queryKey: DATA_KEY, queryFn: () => store.load() });
@@ -32,6 +35,33 @@ export function usePlayerSummary(accountId: number | null) {
     staleTime: 10 * 60 * 1000,
     retry: 1,
   });
+}
+
+const zoeiraQuery = (accountId: number) => ({
+  queryKey: ["od-zoeira", accountId],
+  queryFn: async () => buildZoeira(await fetchActivity(accountId, ZOEIRA_DAYS), ZOEIRA_DAYS),
+  staleTime: ZOEIRA_STALE,
+  retry: 1,
+});
+
+/** Ficha da zoeira (últimos 30 dias) de um jogador. */
+export function useZoeira(accountId: number | null) {
+  return useQuery({ ...zoeiraQuery(accountId ?? 0), enabled: Boolean(accountId) });
+}
+
+/** Ficha da zoeira de toda a galera com ID do Dota (1 requisição por jogador). */
+export function useGangZoeira(players: Player[]): {
+  rows: { player: Player; z: Zoeira }[];
+  loading: number;
+  failed: number;
+} {
+  const linked = players.filter((p) => p.dotaAccountId);
+  const results = useQueries({ queries: linked.map((p) => zoeiraQuery(p.dotaAccountId!)) });
+  return {
+    rows: linked.flatMap((player, i) => (results[i].data ? [{ player, z: results[i].data! }] : [])),
+    loading: results.filter((r) => r.isLoading).length,
+    failed: results.filter((r) => r.isError).length,
+  };
 }
 
 /** Organizador logado? No modo local, quem abre o site é o organizador. */

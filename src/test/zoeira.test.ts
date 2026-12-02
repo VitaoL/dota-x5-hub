@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import type { RecentMatch } from "@/lib/opendota";
+import { playerRelationships } from "@/lib/ranking";
+import type { Match, MatchStat, Player } from "@/lib/store";
+import { buildZoeira } from "@/lib/zoeira";
+
+/** Epoch (s) de uma data/hora no horário de Brasília (UTC-3). */
+const brt = (iso: string) => Date.parse(`${iso}-03:00`) / 1000;
+const NOW = Date.parse("2026-12-02T20:00:00-03:00");
+
+let id = 1;
+const m = (iso: string, won: boolean, deaths = 3): RecentMatch => ({
+  matchId: id++,
+  heroId: 1,
+  kills: 5,
+  deaths,
+  assists: 5,
+  won,
+  durationSec: 2400,
+  startedAt: brt(iso),
+});
+
+describe("zoeira", () => {
+  it("acha o dia recorde e zoa quem jogou muito num dia útil", () => {
+    // quinta-feira 26/11: 13 partidas, 6 vitórias
+    const games = Array.from({ length: 13 }, (_, i) =>
+      m(`2026-11-26T${String(9 + i).padStart(2, "0")}:00:00`, i < 6),
+    );
+    const z = buildZoeira([...games, m("2026-11-30T15:00:00", true)], 30, NOW);
+    expect(z.busiest).toMatchObject({ label: "26/11", games: 13, wins: 6, losses: 7, weekday: 4 });
+    expect(z.roasts[0]).toBe("Jogou 13 partidas numa quinta (26/11) e perdeu 7. Tá trabalhando bem, hein KKKK 💼");
+    expect(z.games).toBe(14);
+    expect(z.hours).toBe(9);
+  });
+
+  it("usa o horário de Brasília para dia e madrugada", () => {
+    // 02h de Brasília = 05h UTC; tem que contar no mesmo dia em Brasília e como madrugada
+    const z = buildZoeira(
+      [m("2026-12-01T02:00:00", false), m("2026-12-01T03:00:00", false), m("2026-12-01T04:00:00", false)],
+      30,
+      NOW,
+    );
+    expect(z.busiest?.label).toBe("01/12");
+    expect(z.lateNight).toBe(3);
+    expect(z.roasts.some((r) => r.includes("entre 1h e 5h"))).toBe(true);
+  });
+
+  it("conta sequência de derrotas, jogos de hoje e gráfico de 14 dias", () => {
+    const today = Array.from({ length: 5 }, (_, i) => m(`2026-12-02T1${i}:00:00`, false));
+    const z = buildZoeira(today, 30, NOW);
+    expect(z.today).toBe(5);
+    expect(z.maxLossStreak).toBe(5);
+    expect(z.chart).toHaveLength(14);
+    expect(z.chart[13]).toMatchObject({ label: "02/12", games: 5 });
+    expect(z.roasts).toContain("Hoje já foram 5 partidas. O chefe tá sabendo? 🫣");
+  });
+
+  it("zoa quem sumiu", () => {
+    const z = buildZoeira([], 30, NOW);
+    expect(z.busiest).toBeNull();
+    expect(z.roasts[0]).toMatch(/Sumiu/);
+  });
+});
+
+describe("parça, freguês e pai no X5", () => {
+  const P = (pid: string): Player => ({ id: pid, nickname: pid, dotaAccountId: null, photo: null, hero: null, description: null });
+  const M = (mid: string, winner: "radiant" | "dire"): Match => ({
+    id: mid, externalMatchId: mid, title: mid, playedAt: "2026-12-01", durationSec: 1, winner, radiantScore: 0, direScore: 0, createdAt: mid,
+  });
+  const S = (mid: string, pid: string, team: "radiant" | "dire"): MatchStat => ({
+    matchId: mid, playerId: pid, team, heroId: 1, heroName: "", kills: 0, deaths: 0, assists: 0, gpm: 0, xpm: 0, heroDamage: 0, towerDamage: 0, netWorth: 0,
+  });
+
+  it("calcula a partir das partidas salvas", () => {
+    const players = ["eu", "parca", "fregues", "pai"].map(P);
+    const matches = [M("1", "radiant"), M("2", "radiant"), M("3", "dire")];
+    const stats = [
+      S("1", "eu", "radiant"), S("1", "parca", "radiant"), S("1", "fregues", "dire"),
+      S("2", "eu", "radiant"), S("2", "parca", "radiant"), S("2", "fregues", "dire"),
+      S("3", "eu", "radiant"), S("3", "pai", "dire"),
+    ];
+    const rel = playerRelationships("eu", players, matches, stats);
+    expect(rel.bestBuddy).toMatchObject({ friend: { id: "parca" }, wins: 2 });
+    expect(rel.fregues).toMatchObject({ friend: { id: "fregues" }, wins: 2, games: 2 });
+    expect(rel.nemesis).toMatchObject({ friend: { id: "pai" }, losses: 1 });
+  });
+});
