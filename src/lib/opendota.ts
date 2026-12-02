@@ -1,117 +1,63 @@
-export interface OpenDotaHeroStat {
-  heroId: number;
-  heroName: string;
-  games: number;
-  wins: number;
-  winrate: number;
-}
-
-export interface PlaystyleRadar {
-  fighting: number;
-  farming: number;
-  supporting: number;
-  pushing: number;
-  versatility: number;
-}
-
-export interface LiveOpenDotaProfile {
-  accountId: number;
-  personaName: string;
-  avatarUrl: string | null;
-  profileUrl: string | null;
-  rankTier: number | null;
-  medalLabel: string;
-  wins: number;
-  losses: number;
-  winrate: number;
-  recentGpm: number;
-  recentXpm: number;
-  recentKda: number;
-  radar: PlaystyleRadar;
-  topHeroes: OpenDotaHeroStat[];
-}
-
-export interface LiveOpenDotaMatchPlayer {
-  slot: number;
-  team: "radiant" | "dire";
-  accountId: number | null;
-  personaName: string;
-  heroId: number;
-  heroName: string;
-  kills: number;
-  deaths: number;
-  assists: number;
-  gpm: number;
-  xpm: number;
-  heroDamage: number;
-  towerDamage: number;
-  netWorth: number;
-  badge: string | null;
-}
-
-export interface LiveOpenDotaMatch {
-  matchId: number;
-  playedAt: string;
-  durationSec: number;
-  winner: "radiant" | "dire";
-  radiantScore: number;
-  direScore: number;
-  players: LiveOpenDotaMatchPlayer[];
-}
-
 const API_BASE =
   (import.meta.env.VITE_OPENDOTA_API_URL as string | undefined)?.replace(/\/+$/, "") ||
   "https://api.opendota.com/api";
 
-const HERO_NAMES: Record<number, string> = {
-  1: "Anti-Mage",
-  2: "Axe",
-  5: "Crystal Maiden",
-  6: "Drow Ranger",
-  7: "Earthshaker",
-  8: "Juggernaut",
-  10: "Morphling",
-  11: "Shadow Fiend",
-  13: "Puck",
-  14: "Pudge",
-  17: "Storm Spirit",
-  19: "Tiny",
-  26: "Lion",
-  29: "Tidehunter",
-  30: "Witch Doctor",
-  35: "Sniper",
-  39: "Queen of Pain",
-  44: "Phantom Assassin",
-  60: "Night Stalker",
-  64: "Jakiro",
-  74: "Invoker",
-  86: "Rubick",
-  96: "Centaur Warrunner",
-  105: "Techies",
-  106: "Ember Spirit",
-  107: "Earth Spirit",
-  120: "Pangolier",
-  129: "Mars",
-  137: "Primal Beast",
-};
+const STEAM_CDN = "https://cdn.cloudflare.steamstatic.com";
+const STEAM64_BASE = 76561197960265728n;
 
-export function heroNameById(heroId: number): string {
-  return HERO_NAMES[heroId] ?? `Herói #${heroId}`;
+// ---------------------------------------------------------------- Heróis
+
+export interface HeroInfo {
+  id: number;
+  name: string;
+  img: string | null;
+}
+
+let heroesPromise: Promise<Record<number, HeroInfo>> | null = null;
+
+/** Carrega (uma vez) a lista oficial de heróis com nome e imagem. */
+export function loadHeroes(): Promise<Record<number, HeroInfo>> {
+  if (!heroesPromise) {
+    heroesPromise = fetch(`${API_BASE}/constants/heroes`)
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((raw: Record<string, { id: number; localized_name: string; img?: string }>) => {
+        const map: Record<number, HeroInfo> = {};
+        for (const h of Object.values(raw ?? {})) {
+          map[h.id] = {
+            id: h.id,
+            name: h.localized_name,
+            img: h.img ? `${STEAM_CDN}${h.img.replace(/\?$/, "")}` : null,
+          };
+        }
+        return map;
+      })
+      .catch(() => {
+        heroesPromise = null;
+        return {};
+      });
+  }
+  return heroesPromise;
+}
+
+export function heroOf(heroes: Record<number, HeroInfo> | undefined, heroId: number): HeroInfo {
+  return heroes?.[heroId] ?? { id: heroId, name: heroId ? `Herói #${heroId}` : "?", img: null };
+}
+
+// ---------------------------------------------------------------- Utilidades
+
+/** Aceita Friend ID (Steam32) ou Steam64 e devolve o Steam32. */
+export function parseAccountId(raw: string | number): number | null {
+  const clean = String(raw).trim();
+  if (!/^\d{1,20}$/.test(clean)) return null;
+  const big = BigInt(clean);
+  const id = big > STEAM64_BASE ? big - STEAM64_BASE : big;
+  const n = Number(id);
+  return n > 0 && n < 2 ** 32 ? n : null;
 }
 
 export function formatRankTier(rankTier: number | null | undefined): string {
-  if (!rankTier || rankTier <= 0) return "Sem Medalha";
-  const tiers = [
-    "",
-    "Arauto",
-    "Guardião",
-    "Cruzado",
-    "Arconte",
-    "Lenda",
-    "Ancestral",
-    "Divino",
-    "Imortal",
-  ];
+  if (!rankTier || rankTier <= 0) return "Sem medalha";
+  const tiers = ["", "Arauto", "Guardião", "Cruzado", "Arconte", "Lenda", "Ancestral", "Divino", "Imortal"];
   const major = Math.floor(rankTier / 10);
   const stars = rankTier % 10;
   if (major >= 8) return "Imortal";
@@ -124,162 +70,192 @@ export function formatDuration(seconds: number): string {
   return `${mins}:${secs}`;
 }
 
-function clamp100(val: number): number {
-  return Math.max(15, Math.min(99, Math.round(val)));
+/** null = a OpenDota não respondeu (erro, fora do ar ou limite de requisições). */
+async function getJson<T>(path: string): Promise<T | null> {
+  try {
+    const res = await fetch(`${API_BASE}${path}`);
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
 }
 
-export async function fetchLiveOpenDotaPlayer(rawAccountId: string | number): Promise<LiveOpenDotaProfile> {
-  const accountId = Number(String(rawAccountId).trim());
-  if (!Number.isInteger(accountId) || accountId <= 0) {
-    throw new Error("Informe um Steam32 / Friend ID numérico válido (ex: 106863163).");
-  }
+// ---------------------------------------------------------------- Perfil do jogador
 
-  const [profileRes, wlRes, heroesRes, recentRes] = await Promise.all([
-    fetch(`${API_BASE}/players/${accountId}`),
-    fetch(`${API_BASE}/players/${accountId}/wl`),
-    fetch(`${API_BASE}/players/${accountId}/heroes`),
-    fetch(`${API_BASE}/players/${accountId}/recentMatches`),
+export interface RecentMatch {
+  matchId: number;
+  heroId: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  won: boolean;
+  durationSec: number;
+  startedAt: number;
+}
+
+export interface TopHero {
+  heroId: number;
+  games: number;
+  wins: number;
+  winrate: number;
+}
+
+export interface PlayerSummary {
+  accountId: number;
+  personaName: string;
+  avatarUrl: string | null;
+  rankTier: number | null;
+  medal: string;
+  /** null quando a OpenDota não respondeu essa parte. */
+  record: { wins: number; losses: number; winrate: number } | null;
+  topHeroes: TopHero[] | null;
+  recent: RecentMatch[] | null;
+}
+
+export async function fetchPlayerSummary(accountId: number): Promise<PlayerSummary> {
+  const [profile, wl, heroes, recent] = await Promise.all([
+    getJson<{ profile?: { personaname?: string; avatarfull?: string }; rank_tier?: number | null }>(
+      `/players/${accountId}`,
+    ),
+    getJson<{ win: number; lose: number }>(`/players/${accountId}/wl`),
+    getJson<{ hero_id: number | string; games: number; win: number }[]>(`/players/${accountId}/heroes`),
+    getJson<
+      {
+        match_id: number;
+        hero_id: number;
+        kills: number;
+        deaths: number;
+        assists: number;
+        player_slot: number;
+        radiant_win: boolean;
+        duration: number;
+        start_time: number;
+      }[]
+    >(`/players/${accountId}/recentMatches`),
   ]);
 
-  if (!profileRes.ok) {
-    throw new Error(`Não foi possível consultar o jogador #${accountId} na OpenDota.`);
+  if (!profile) {
+    throw new Error("A OpenDota não respondeu agora. Tenta atualizar daqui a pouco.");
+  }
+  if (!profile.profile) {
+    throw new Error(
+      "Perfil não encontrado ou privado. Ative no Dota: Configurações → Social → 'Expor dados públicos de partidas'.",
+    );
   }
 
-  const profile = await profileRes.json();
-  if (!profile?.profile) {
-    throw new Error("Perfil não encontrado ou privado na OpenDota.");
+  let record: PlayerSummary["record"] = null;
+  if (wl) {
+    const wins = Number(wl.win ?? 0);
+    const losses = Number(wl.lose ?? 0);
+    const total = wins + losses;
+    record = { wins, losses, winrate: total > 0 ? Math.round((wins / total) * 100) : 0 };
   }
-
-  const wl = wlRes.ok ? await wlRes.json() : { win: 0, lose: 0 };
-  const heroes = heroesRes.ok ? await heroesRes.json() : [];
-  const recent = recentRes.ok ? await recentRes.json() : [];
-
-  const wins = Number(wl?.win ?? 0);
-  const losses = Number(wl?.lose ?? 0);
-  const total = wins + losses;
-  const winrate = total > 0 ? Number(((wins / total) * 100).toFixed(1)) : 0;
-
-  const recentMatches = Array.isArray(recent) ? recent.slice(0, 20) : [];
-  const count = Math.max(1, recentMatches.length);
-  const avgKills = recentMatches.reduce((s, m) => s + (Number(m.kills) || 0), 0) / count;
-  const avgDeaths = recentMatches.reduce((s, m) => s + (Number(m.deaths) || 0), 0) / count;
-  const avgAssists = recentMatches.reduce((s, m) => s + (Number(m.assists) || 0), 0) / count;
-  const recentGpm = Math.round(
-    recentMatches.reduce((s, m) => s + (Number(m.gold_per_min) || 0), 0) / count,
-  );
-  const recentXpm = Math.round(
-    recentMatches.reduce((s, m) => s + (Number(m.xp_per_min) || 0), 0) / count,
-  );
-  const avgTower = recentMatches.reduce((s, m) => s + (Number(m.tower_damage) || 0), 0) / count;
-  const avgHeal = recentMatches.reduce((s, m) => s + (Number(m.hero_healing) || 0), 0) / count;
-  const uniqueHeroes = new Set(recentMatches.map((m) => m.hero_id)).size;
-
-  const recentKda = Number(((avgKills + avgAssists) / Math.max(1, avgDeaths)).toFixed(2));
-
-  const radar: PlaystyleRadar = {
-    fighting: clamp100((avgKills + avgAssists * 0.7) * 4.4),
-    farming: clamp100((recentGpm / 720) * 100),
-    supporting: clamp100(avgAssists * 3.8 + (avgHeal / 2500) * 25),
-    pushing: clamp100((avgTower / 5500) * 100),
-    versatility: clamp100((uniqueHeroes / Math.min(20, count)) * 105),
-  };
-
-  const topHeroes: OpenDotaHeroStat[] = (Array.isArray(heroes) ? heroes : [])
-    .filter((h) => Number(h.games) > 0)
-    .slice(0, 5)
-    .map((h) => {
-      const heroId = Number(h.hero_id);
-      const games = Number(h.games);
-      const hWins = Number(h.win);
-      return {
-        heroId,
-        heroName: heroNameById(heroId),
-        games,
-        wins: hWins,
-        winrate: Number(((hWins / games) * 100).toFixed(1)),
-      };
-    });
 
   return {
     accountId,
     personaName: profile.profile.personaname || `Jogador #${accountId}`,
     avatarUrl: profile.profile.avatarfull || null,
-    profileUrl: profile.profile.profileurl || null,
     rankTier: profile.rank_tier ?? null,
-    medalLabel: formatRankTier(profile.rank_tier),
-    wins,
-    losses,
-    winrate,
-    recentGpm,
-    recentXpm,
-    recentKda,
-    radar,
-    topHeroes,
+    medal: formatRankTier(profile.rank_tier),
+    record,
+    topHeroes: heroes && [...heroes]
+      .filter((h) => Number(h.games) > 0)
+      .sort((a, b) => Number(b.games) - Number(a.games))
+      .slice(0, 3)
+      .map((h) => ({
+        heroId: Number(h.hero_id),
+        games: Number(h.games),
+        wins: Number(h.win),
+        winrate: Math.round((Number(h.win) / Number(h.games)) * 100),
+      })),
+    recent: recent && recent.slice(0, 5).map((m) => ({
+      matchId: m.match_id,
+      heroId: m.hero_id,
+      kills: m.kills,
+      deaths: m.deaths,
+      assists: m.assists,
+      won: m.player_slot < 128 === m.radiant_win,
+      durationSec: m.duration,
+      startedAt: m.start_time,
+    })),
   };
 }
 
-export async function fetchLiveOpenDotaMatch(rawMatchId: string): Promise<LiveOpenDotaMatch> {
-  const cleanId = rawMatchId.trim();
-  if (!/^[1-9]\d{5,15}$/.test(cleanId)) {
-    throw new Error("Informe um Match ID numérico válido do Dota 2.");
-  }
+// ---------------------------------------------------------------- Partida
 
-  const res = await fetch(`${API_BASE}/matches/${cleanId}`);
+export interface OpenDotaMatchPlayer {
+  slot: number;
+  team: "radiant" | "dire";
+  accountId: number | null;
+  personaName: string;
+  heroId: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  gpm: number;
+  xpm: number;
+  heroDamage: number;
+  towerDamage: number;
+  netWorth: number;
+}
+
+export interface OpenDotaMatch {
+  matchId: number;
+  playedAt: string;
+  durationSec: number;
+  winner: "radiant" | "dire";
+  radiantScore: number;
+  direScore: number;
+  players: OpenDotaMatchPlayer[];
+}
+
+export function parseMatchId(raw: string): string | null {
+  const clean = raw.trim().replace(/^.*\/matches\//, "").replace(/\D.*$/, "");
+  return /^[1-9]\d{5,15}$/.test(clean) ? clean : null;
+}
+
+export async function fetchMatch(rawMatchId: string): Promise<OpenDotaMatch> {
+  const id = parseMatchId(rawMatchId);
+  if (!id) throw new Error("Esse Match ID não parece válido. É um número de uns 10 dígitos.");
+
+  const res = await fetch(`${API_BASE}/matches/${id}`);
   if (!res.ok) {
-    throw new Error(`Partida #${cleanId} não encontrada na OpenDota (status ${res.status}).`);
+    throw new Error(
+      res.status === 404
+        ? `Partida #${id} não encontrada na OpenDota. Se acabou agora, peça o parse em opendota.com/request e tente de novo.`
+        : `A OpenDota respondeu ${res.status}. Tenta de novo daqui a pouco.`,
+    );
   }
 
   const raw = await res.json();
   const rawPlayers: Record<string, unknown>[] = Array.isArray(raw.players) ? raw.players : [];
-  if (rawPlayers.length === 0) {
-    throw new Error("Esta partida não retornou participantes.");
-  }
-
-  const basePlayers: LiveOpenDotaMatchPlayer[] = rawPlayers.map((p) => {
-    const slot = Number(p.player_slot ?? 0);
-    const heroId = Number(p.hero_id ?? 0);
-    return {
-      slot,
-      team: slot < 128 ? "radiant" : "dire",
-      accountId: typeof p.account_id === "number" ? p.account_id : null,
-      personaName: String(p.personaname || p.name || "Jogador Anônimo"),
-      heroId,
-      heroName: heroNameById(heroId),
-      kills: Number(p.kills ?? 0),
-      deaths: Number(p.deaths ?? 0),
-      assists: Number(p.assists ?? 0),
-      gpm: Number(p.gold_per_min ?? 0),
-      xpm: Number(p.xp_per_min ?? 0),
-      heroDamage: Number(p.hero_damage ?? 0),
-      towerDamage: Number(p.tower_damage ?? 0),
-      netWorth: Number(p.net_worth ?? 0),
-      badge: null,
-    };
-  });
-
-  const winner: "radiant" | "dire" = raw.radiant_win ? "radiant" : "dire";
-  const winningTeam = basePlayers.filter((p) => p.team === winner);
-  const mvp = [...winningTeam].sort(
-    (a, b) =>
-      (b.kills + b.assists) / Math.max(1, b.deaths) -
-      (a.kills + a.assists) / Math.max(1, a.deaths),
-  )[0];
-  const topDmg = [...basePlayers].sort((a, b) => b.heroDamage - a.heroDamage)[0];
-  const topAssists = [...basePlayers].sort((a, b) => b.assists - a.assists)[0];
-
-  for (const p of basePlayers) {
-    if (mvp && p.slot === mvp.slot) p.badge = "👑 MVP";
-    else if (topDmg && p.slot === topDmg.slot && p.heroDamage > 0) p.badge = "🔥 Top Dano";
-    else if (topAssists && p.slot === topAssists.slot && p.assists > 0) p.badge = "🤝 Garçom";
-  }
+  if (rawPlayers.length === 0) throw new Error("Essa partida veio sem jogadores.");
 
   return {
     matchId: Number(raw.match_id),
     playedAt: new Date(Number(raw.start_time ?? 0) * 1000).toISOString().slice(0, 10),
     durationSec: Number(raw.duration ?? 0),
-    winner,
+    winner: raw.radiant_win ? "radiant" : "dire",
     radiantScore: Number(raw.radiant_score ?? 0),
     direScore: Number(raw.dire_score ?? 0),
-    players: basePlayers,
+    players: rawPlayers.map((p) => {
+      const slot = Number(p.player_slot ?? 0);
+      return {
+        slot,
+        team: slot < 128 ? "radiant" : "dire",
+        accountId: typeof p.account_id === "number" && p.account_id > 0 ? p.account_id : null,
+        personaName: String(p.personaname || p.name || "Anônimo"),
+        heroId: Number(p.hero_id ?? 0),
+        kills: Number(p.kills ?? 0),
+        deaths: Number(p.deaths ?? 0),
+        assists: Number(p.assists ?? 0),
+        gpm: Number(p.gold_per_min ?? 0),
+        xpm: Number(p.xp_per_min ?? 0),
+        heroDamage: Number(p.hero_damage ?? 0),
+        towerDamage: Number(p.tower_damage ?? 0),
+        netWorth: Number(p.net_worth ?? 0),
+      };
+    }),
   };
 }
