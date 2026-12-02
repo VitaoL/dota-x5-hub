@@ -4,7 +4,6 @@ import { Empty, MatchCard, PlayerPhoto } from "@/components/bits";
 import { GangZoeira } from "@/components/zoeira";
 import { SEASON } from "@/config";
 import { useGangZoeira } from "@/lib/hooks";
-import { imageUrl, SPONSOR_IMAGE } from "@/lib/images";
 import { buildStandings, latestChampions, sortStandings, type SortKey, type Standing } from "@/lib/ranking";
 import type { X5Data } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -57,11 +56,6 @@ export function Home({ data }: { data: X5Data }) {
             <h2 className="mt-1 font-display text-2xl font-extrabold">Lanches VAZ</h2>
             <p className="text-xs text-muted-foreground">O lanche oficial de quem feedou 🍔</p>
           </div>
-          <img
-            src={imageUrl(SPONSOR_IMAGE)!}
-            alt="Mascote hambúrguer do Lanches Vaz"
-            className="w-40 rounded-sm sm:w-48"
-          />
         </div>
       </section>
 

@@ -26,7 +26,7 @@ Sem `.env` o site roda em **modo local**: você é o organizador e os dados fica
 1. Coloque o arquivo (`.png`, `.jpg` ou `.webp`) em `public/Img/`, de preferência no formato `apelido-heroi.png`.
 2. Faça commit e push. A imagem aparece sozinha na lista do cadastro.
 
-A imagem do patrocinador é `public/Img/lanchester-hamburguer-vaz.png` (fica fora da lista de jogadores, veja `src/lib/images.ts`). O nome da temporada fica em `src/config.ts`.
+O nome da temporada fica em `src/config.ts`.
 
 ## Supabase (pra valer pra galera toda)
 
