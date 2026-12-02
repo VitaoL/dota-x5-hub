@@ -54,21 +54,24 @@ export function Login() {
   async function submit(e: React.FormEvent, signup = false) {
     e.preventDefault();
     setBusy(true);
+    // Login simples (ex.: "x5") vira um e-mail interno; quem digitar e-mail de verdade também entra.
+    const login = email.trim().toLowerCase();
+    const email_ = login.includes("@") ? login : `${login}@x5galera.app`;
     const { error } = signup
-      ? await supabase!.auth.signUp({ email, password })
-      : await supabase!.auth.signInWithPassword({ email, password });
+      ? await supabase!.auth.signUp({ email: email_, password })
+      : await supabase!.auth.signInWithPassword({ email: email_, password });
     setBusy(false);
-    if (error) return toast.error(error.message);
-    toast.success(signup ? "Conta de organizador criada!" : "Bem-vindo, organizador!");
+    if (error) return toast.error(error.message === "Invalid login credentials" ? "Login ou senha errados" : error.message);
+    toast.success(signup ? "Conta criada!" : "Bem-vindo! 👑");
     location.hash = "#/";
   }
 
   return (
     <main className="mx-auto max-w-sm px-4 py-12">
       <h1 className="font-display text-3xl font-extrabold">Entrar</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Só o organizador entra. A galera só olha. 👀</p>
+      <p className="mt-2 text-sm text-muted-foreground">Entra com o login e a senha da galera pra cadastrar jogador e partida. Sem login dá pra ver tudo. 👀</p>
       <form onSubmit={(e) => submit(e)} className="mt-6 space-y-3">
-        <Input type="email" autoComplete="email" placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Input autoComplete="username" autoCapitalize="none" placeholder="Login" value={email} onChange={(e) => setEmail(e.target.value)} />
         <Input
           type="password"
           autoComplete="current-password"
