@@ -118,56 +118,7 @@ function Tile({ label, value, sub }: { label: string; value: React.ReactNode; su
   );
 }
 
-/** Quem mais jogou nos últimos 30 dias (barras horizontais, ordenadas). */
-export function GangGamesChart({ rows }: { rows: { player: Player; z: Zoeira }[] }) {
-  const data = [...rows]
-    .sort((a, b) => b.z.games - a.z.games)
-    .map((r) => ({ id: r.player.id, name: r.player.nickname, games: r.z.games, hours: r.z.hours }));
-  return (
-    <div style={{ height: Math.max(120, data.length * 40) }} className="w-full" role="img" aria-label="Partidas por jogador nos últimos 30 dias">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} layout="vertical" margin={{ top: 0, right: 48, left: 8, bottom: 0 }} barCategoryGap={6}>
-          <XAxis type="number" hide allowDecimals={false} />
-          <YAxis
-            type="category"
-            dataKey="name"
-            width={120}
-            tick={{ fill: "var(--foreground)", fontSize: 12 }}
-            tickLine={false}
-            axisLine={false}
-          />
-          <Tooltip
-            cursor={{ fill: "var(--secondary)", opacity: 0.6 }}
-            content={({ active, payload }) => {
-              const d = payload?.[0]?.payload as (typeof data)[number] | undefined;
-              if (!active || !d) return null;
-              return (
-                <div className="rounded-md border border-border bg-background px-3 py-2 text-xs shadow-lg">
-                  <p className="font-semibold">{d.name}</p>
-                  <p>
-                    {d.games} partidas · {d.hours}h
-                  </p>
-                </div>
-              );
-            }}
-          />
-          <Bar
-            dataKey="games"
-            fill={BAR}
-            radius={[0, 4, 4, 0]}
-            maxBarSize={24}
-            className="cursor-pointer"
-            onClick={(d: { id?: string }) => d?.id && (location.hash = `#/jogador/${d.id}`)}
-          >
-            <LabelList dataKey="games" position="right" fill="var(--foreground)" fontSize={12} fontWeight={700} />
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
-/** Mural da zoeira da página inicial: gráfico + manchete de cada um. */
+/** Página inicial: top 3 de quem mais jogou num dia só, com a frase de cada um. */
 export function GangZoeira({
   rows,
   loading,
@@ -177,44 +128,53 @@ export function GangZoeira({
   loading: number;
   failed: number;
 }) {
-  const ranked = [...rows].sort((a, b) => (b.z.busiest?.games ?? 0) - (a.z.busiest?.games ?? 0));
+  // Top 3 de quem mais jogou num dia só (desempate: total no mês).
+  const top3 = [...rows]
+    .filter((r) => r.z.games > 0)
+    .sort((a, b) => (b.z.busiest?.games ?? 0) - (a.z.busiest?.games ?? 0) || b.z.games - a.z.games)
+    .slice(0, 3);
+  const max = Math.max(1, ...top3.map((r) => r.z.busiest?.games ?? 0));
+
+  if (top3.length === 0 && loading === 0) return null;
+
   return (
-    <section className="rounded-lg border border-gold/40 bg-card">
-      <div className="border-b border-border p-4">
-        <h2 className="flex items-center gap-2 font-display text-2xl font-bold">
-          <Flame className="size-5 text-gold" /> Zoeira da galera
-        </h2>
-        <p className="text-xs text-muted-foreground">
-          Direto da OpenDota, últimos 30 dias de todo mundo (não só do X5).
-          {loading > 0 && ` Carregando ${loading}…`}
-          {failed > 0 && ` ${failed} não respondeu, tenta de novo depois.`}
-        </p>
-      </div>
-      {rows.length === 0 ? (
-        <p className="p-8 text-center text-sm text-muted-foreground">
-          {loading > 0 ? "Buscando a ficha corrida da galera…" : "Coloca o ID do Dota nos jogadores pra liberar a zoeira."}
-        </p>
-      ) : (
-        <div className="grid gap-6 p-4 lg:grid-cols-2">
-          <div>
-            <p className="mb-2 text-xs font-semibold text-muted-foreground">Quem mais jogou (partidas em 30 dias)</p>
-            <GangGamesChart rows={rows} />
-          </div>
-          <ul className="space-y-3">
-            {ranked.map(({ player, z }, i) => (
-              <li key={player.id}>
-                <a href={`#/jogador/${player.id}`} className="flex gap-3 rounded-md p-1 hover:bg-secondary/60">
-                  <PlayerPhoto player={player} className="size-12 shrink-0 rounded-md text-sm" />
-                  <div className="min-w-0">
-                    <p className={cn("text-sm font-bold", i === 0 && "text-gold")}>{player.nickname}</p>
-                    <p className="text-sm leading-snug">{z.roasts[0]}</p>
-                  </div>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+    <section>
+      <h2 className="font-display text-2xl font-bold">Dia de home office? 🏠💻</h2>
+      <p className="mb-4 text-xs text-muted-foreground">
+        Quem mais jogou num dia só nos últimos 30 dias, pela OpenDota.
+        {loading > 0 && " Carregando…"}
+        {failed > 0 && ` ${failed} não respondeu, tenta de novo depois.`}
+      </p>
+      <ol className="grid gap-4 md:grid-cols-3">
+        {top3.map(({ player, z }, i) => (
+          <li key={player.id}>
+            <a
+              href={`#/jogador/${player.id}`}
+              className={cn(
+                "flex h-full flex-col gap-3 rounded-lg border bg-card p-4 transition hover:-translate-y-0.5",
+                i === 0 ? "border-gold/60 bg-lava" : "border-border hover:border-gold/50",
+              )}
+            >
+              <div className="flex items-center gap-3">
+                <span className="text-3xl" aria-label={`${i + 1}º lugar`}>
+                  {["🥇", "🥈", "🥉"][i]}
+                </span>
+                <PlayerPhoto player={player} className="size-14 shrink-0 rounded-md text-base" />
+                <div className="min-w-0">
+                  <p className={cn("truncate font-display text-lg font-bold", i === 0 && "text-gold")}>{player.nickname}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {z.busiest ? `${z.busiest.games} partidas · ${weekdayName(z.busiest.weekday)}, ${z.busiest.label}` : ""}
+                  </p>
+                </div>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-secondary" aria-hidden>
+                <div className="h-full rounded-full bg-gold" style={{ width: `${((z.busiest?.games ?? 0) / max) * 100}%` }} />
+              </div>
+              <p className="text-sm leading-snug">{z.roasts[0]}</p>
+            </a>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }
