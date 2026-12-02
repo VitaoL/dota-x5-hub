@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Crown, Trash2 } from "lucide-react";
 import { useHeroes } from "@/lib/hooks";
-import { imageUrl } from "@/lib/images";
+import { cutoutUrl, heroBackgroundUrl, imageUrl } from "@/lib/images";
 import { formatDuration, heroOf } from "@/lib/opendota";
 import type { Match, MatchStat, Player } from "@/lib/store";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,64 @@ export function PlayerPhoto({
       onError={() => setBroken(true)}
       className={cn("bg-secondary object-cover", className)}
     />
+  );
+}
+
+/**
+ * Card do jogador com o herói da partida atrás: fundo de public/fundos-herois (ou a arte oficial
+ * se o herói ainda não tem fundo próprio) e o recorte sem fundo do jogador por cima.
+ * Sem recorte, mostra a foto normal.
+ */
+export function HeroCutoutCard({
+  player,
+  heroId,
+  caption,
+  className,
+}: {
+  player: Pick<Player, "nickname" | "photo">;
+  heroId: number;
+  caption?: React.ReactNode;
+  className?: string;
+}) {
+  const { data: heroes } = useHeroes();
+  const hero = heroOf(heroes, heroId);
+  const localBg = heroBackgroundUrl(hero);
+  const bg = localBg ?? hero.img;
+  const [cutoutBroken, setCutoutBroken] = useState(false);
+  const cutout = cutoutBroken ? null : cutoutUrl(player.photo);
+
+  return (
+    <div className={cn("relative aspect-[3/4] overflow-hidden rounded-lg bg-secondary", className)}>
+      {cutout ? (
+        <>
+          {bg && (
+            <img
+              src={bg}
+              alt=""
+              aria-hidden
+              loading="lazy"
+              className={cn(
+                "absolute inset-0 size-full object-cover",
+                localBg ? "object-top opacity-80" : "scale-125 opacity-60 blur-[2px]",
+              )}
+            />
+          )}
+          <img
+            src={cutout}
+            alt={player.nickname}
+            loading="lazy"
+            onError={() => setCutoutBroken(true)}
+            className="absolute inset-x-0 bottom-0 h-[88%] w-full object-contain object-bottom drop-shadow-[0_0_12px_rgba(0,0,0,0.7)]"
+          />
+        </>
+      ) : (
+        <PlayerPhoto player={player} className="absolute inset-0 size-full text-3xl" />
+      )}
+      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-2 pb-2 pt-8">
+        <p className="truncate font-display text-sm font-bold text-white">{player.nickname}</p>
+        <p className="truncate text-[11px] text-white/75">{caption ?? hero.name}</p>
+      </div>
+    </div>
   );
 }
 

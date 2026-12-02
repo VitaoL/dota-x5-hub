@@ -1,5 +1,5 @@
 import { ArrowLeft, ExternalLink } from "lucide-react";
-import { Empty, HeroIcon, PlayerPhoto } from "@/components/bits";
+import { Empty, HeroCutoutCard, HeroIcon, PlayerPhoto } from "@/components/bits";
 import { formatDuration } from "@/lib/opendota";
 import { buildMatchReport, type MatchRow } from "@/lib/partida";
 import type { Player, X5Data } from "@/lib/store";
@@ -51,6 +51,38 @@ export function MatchView({ data, matchId }: { data: X5Data; matchId: string }) 
           <span className="text-5xl font-extrabold tabular-nums">{match.direScore}</span>
           <TeamName team="dire" won={match.winner === "dire"} />
         </div>
+      </section>
+
+      {/* Escalação: recorte de cada um com o herói que jogou nessa partida */}
+      <section className="space-y-6">
+        {(["radiant", "dire"] as const).map((team) => (
+          <div key={team}>
+            <h2
+              className={cn(
+                "mb-3 font-display text-lg font-bold",
+                team === "radiant" ? "text-radiant" : "text-dire",
+              )}
+            >
+              {team === "radiant" ? "Radiant" : "Dire"} {match.winner === team && "🏆"}
+            </h2>
+            <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+              {rows
+                .filter((r) => r.team === team)
+                .map((r) => (
+                  <li key={r.playerId}>
+                    <a href={`#/jogador/${r.playerId}`} className="block transition hover:scale-[1.03]">
+                      <HeroCutoutCard
+                        player={byId.get(r.playerId) ?? { nickname: "?", photo: null }}
+                        heroId={r.heroId}
+                        caption={`${r.kills}/${r.deaths}/${r.assists}`}
+                        className={cn(match.winner === team && "ring-2 ring-gold/60")}
+                      />
+                    </a>
+                  </li>
+                ))}
+            </ul>
+          </div>
+        ))}
       </section>
 
       {/* Prêmios */}

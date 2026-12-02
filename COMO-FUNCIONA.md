@@ -174,3 +174,12 @@ Imagens de arquivos em `public/` sempre passam por `imageUrl()`, porque o site r
 - `zoeira.test.ts`: zoeira, horário de Brasília, sorteio, banco de frases e parça/freguês/pai.
 
 Mexeu em lógica de `lib/`? Rode antes do push. Se falhar, o deploy não sai.
+
+## Cards com herói (recorte + fundo)
+
+Na página da partida e nos "Últimos campeões", cada jogador aparece recortado por cima do herói que jogou.
+
+- **Recorte do jogador:** `public/recortes/`, com o mesmo nome da foto em `public/Img` (`Duda.jpg` usa `recortes/Duda.png`). PNG com fundo transparente.
+- **Fundo do herói:** `public/fundos-herois/`. Pode usar o nome do jogo (`Faceless Void.png`, `Nature's Prophet.jpg`) ou o nome interno (`faceless_void.jpg`, `furion.jpg`). Maiúsculas, espaços, hífens e acentos não importam.
+- Herói sem fundo próprio usa a arte oficial da Valve, borrada. Jogador sem recorte usa a foto normal.
+- `npm run fundos` mostra quais heróis já têm fundo, quais faltam e quais arquivos estão com nome errado.

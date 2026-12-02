@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "fundos": "node ./scripts/fundos-herois.mjs",
     "mcp:opendota": "node ./mcp/x5-opendota-mcp.mjs"
   },
   "dependencies": {

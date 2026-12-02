@@ -4,8 +4,8 @@ import { Check, ImageOff, Pencil, Trash2, UserPlus } from "lucide-react";
 import { Empty, PlayerPhoto } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useX5Mutation } from "@/lib/hooks";
-import { imageLabel, imageUrl, PLAYER_IMAGES } from "@/lib/images";
+import { useHeroes, useX5Mutation } from "@/lib/hooks";
+import { heroBackgroundUrl, heroKey, imageLabel, imageUrl, PLAYER_IMAGES } from "@/lib/images";
 import { fetchPlayerSummary, parseAccountId } from "@/lib/opendota";
 import { buildStandings } from "@/lib/ranking";
 import { store, type Player, type PlayerInput, type X5Data } from "@/lib/store";
@@ -216,11 +216,7 @@ function PlayerForm({
             )}
           </p>
         </div>
-        <label className="space-y-1 text-sm">
-          <span className="font-semibold">Herói da zoeira</span>
-          <Input value={hero} maxLength={40} onChange={(e) => setHero(e.target.value)} placeholder="Ex.: Pudge" />
-        </label>
-        <label className="space-y-1 text-sm">
+        <label className="space-y-1 text-sm sm:col-span-2">
           <span className="font-semibold">Descrição</span>
           <Input
             value={description}
@@ -230,6 +226,8 @@ function PlayerForm({
           />
         </label>
       </div>
+
+      <HeroPicker value={hero} onChange={setHero} />
 
       <div className="space-y-2">
         <p className="text-sm font-semibold">Imagem</p>
@@ -283,5 +281,106 @@ function PlayerForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+/**
+ * Escolhe o herói da zoeira clicando na imagem. Grava o nome do herói (texto), igual antes.
+ * Usa o fundo de public/fundos-herois quando existe; senão, a arte oficial.
+ */
+function HeroPicker({ value, onChange }: { value: string; onChange: (name: string) => void }) {
+  const { data: heroes, isLoading } = useHeroes();
+  const [search, setSearch] = useState("");
+
+  const list = useMemo(
+    () => Object.values(heroes ?? {}).sort((a, b) => a.name.localeCompare(b.name)),
+    [heroes],
+  );
+  const selected = list.find((h) => heroKey(h.name) === heroKey(value));
+  const q = heroKey(search);
+  const shown = q ? list.filter((h) => heroKey(h.name).includes(q) || (h.slug && heroKey(h.slug).includes(q))) : list;
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold">
+          Herói da zoeira{" "}
+          <span className="font-normal text-muted-foreground">
+            · {value ? <span className="text-gold">{selected?.name ?? value}</span> : "nenhum"}
+          </span>
+        </p>
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Buscar herói…"
+          className="h-8 w-48"
+        />
+      </div>
+
+      {isLoading ? (
+        <p className="text-xs text-muted-foreground">Carregando heróis…</p>
+      ) : list.length === 0 ? (
+        // OpenDota fora do ar: deixa escrever, pra não travar o cadastro.
+        <Input value={value} maxLength={40} onChange={(e) => onChange(e.target.value)} placeholder="Ex.: Pudge" />
+      ) : (
+        <div className="grid max-h-80 grid-cols-4 gap-2 overflow-y-auto rounded-md border border-border p-2 sm:grid-cols-8">
+          <button
+            type="button"
+            onClick={() => onChange("")}
+            className={cn(
+              "flex aspect-[3/4] cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-dashed text-[10px] text-muted-foreground",
+              !value && "border-gold text-gold ring-2 ring-gold",
+            )}
+          >
+            <ImageOff className="size-4" /> Nenhum
+          </button>
+          {value && !selected && (
+            // Valor antigo que não é um herói (ex.: "Todos os heróis"): mantém selecionável.
+            <button
+              type="button"
+              className="flex aspect-[3/4] cursor-pointer items-center justify-center rounded-md border border-gold p-1 text-center text-[10px] text-gold ring-2 ring-gold"
+            >
+              {value}
+            </button>
+          )}
+          {shown.map((h) => {
+            const bg = heroBackgroundUrl(h);
+            const isSel = selected?.id === h.id;
+            return (
+              <button
+                key={h.id}
+                type="button"
+                title={h.name}
+                onClick={() => onChange(h.name)}
+                className={cn(
+                  "group relative aspect-[3/4] cursor-pointer overflow-hidden rounded-md border border-border bg-secondary",
+                  isSel && "ring-2 ring-gold",
+                )}
+              >
+                {(bg ?? h.img) && (
+                  <img
+                    src={bg ?? h.img!}
+                    alt=""
+                    loading="lazy"
+                    className={cn("size-full object-cover transition group-hover:scale-105", bg ? "object-top" : "")}
+                  />
+                )}
+                <span className="absolute inset-x-0 bottom-0 truncate bg-black/75 px-1 py-0.5 text-[10px] text-white">
+                  {h.name}
+                </span>
+                {isSel && (
+                  <span className="absolute right-1 top-1 rounded-full bg-gold p-0.5 text-background">
+                    <Check className="size-3" />
+                  </span>
+                )}
+              </button>
+            );
+          })}
+          {shown.length === 0 && (
+            <p className="col-span-full py-4 text-center text-xs text-muted-foreground">Nenhum herói com “{search}”.</p>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

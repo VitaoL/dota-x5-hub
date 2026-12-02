@@ -4,30 +4,27 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
-const IMG_DIR = path.resolve(__dirname, "public/Img");
 const IMG_EXT = /\.(png|jpe?g|webp|gif|avif)$/i;
-const VIRTUAL_ID = "virtual:player-images";
-const RESOLVED_ID = "\0" + VIRTUAL_ID;
 
 /**
- * Lista as imagens de public/Img como um módulo virtual.
- * Para adicionar uma imagem nova: coloque o arquivo em public/Img e suba no git.
+ * Lista as imagens de uma pasta de public/ como um módulo virtual.
+ * Para adicionar uma imagem nova: coloque o arquivo na pasta e suba no git.
  */
-function playerImages(): Plugin {
+function folderImages(virtualId: string, folder: string): Plugin {
+  const dir = path.resolve(__dirname, "public", folder);
+  const resolved = "\0" + virtualId;
   const list = () =>
-    fs.existsSync(IMG_DIR)
-      ? fs.readdirSync(IMG_DIR).filter((f) => IMG_EXT.test(f)).sort()
-      : [];
+    fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => IMG_EXT.test(f)).sort() : [];
 
   return {
-    name: "x5-player-images",
-    resolveId: (id) => (id === VIRTUAL_ID ? RESOLVED_ID : undefined),
-    load: (id) => (id === RESOLVED_ID ? `export default ${JSON.stringify(list())};` : undefined),
+    name: `x5-images:${folder}`,
+    resolveId: (id) => (id === virtualId ? resolved : undefined),
+    load: (id) => (id === resolved ? `export default ${JSON.stringify(list())};` : undefined),
     configureServer(server) {
-      server.watcher.add(IMG_DIR);
+      server.watcher.add(dir);
       const refresh = (file: string) => {
-        if (!file.startsWith(IMG_DIR)) return;
-        const mod = server.moduleGraph.getModuleById(RESOLVED_ID);
+        if (!file.startsWith(dir)) return;
+        const mod = server.moduleGraph.getModuleById(resolved);
         if (mod) server.moduleGraph.invalidateModule(mod);
         server.ws.send({ type: "full-reload" });
       };
@@ -39,7 +36,13 @@ function playerImages(): Plugin {
 
 export default defineConfig({
   base: "./",
-  plugins: [react(), tailwindcss(), playerImages()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    folderImages("virtual:player-images", "Img"),
+    folderImages("virtual:player-cutouts", "recortes"),
+    folderImages("virtual:hero-backgrounds", "fundos-herois"),
+  ],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

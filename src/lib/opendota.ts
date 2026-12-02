@@ -11,6 +11,8 @@ export interface HeroInfo {
   id: number;
   name: string;
   img: string | null;
+  /** Nome interno sem prefixo ("npc_dota_hero_invoker" → "invoker"); casa com public/fundos-herois. */
+  slug: string | null;
 }
 
 let heroesPromise: Promise<Record<number, HeroInfo>> | null = null;
@@ -20,13 +22,14 @@ export function loadHeroes(): Promise<Record<number, HeroInfo>> {
   if (!heroesPromise) {
     heroesPromise = fetch(`${API_BASE}/constants/heroes`)
       .then((r) => (r.ok ? r.json() : {}))
-      .then((raw: Record<string, { id: number; localized_name: string; img?: string }>) => {
+      .then((raw: Record<string, { id: number; localized_name: string; name?: string; img?: string }>) => {
         const map: Record<number, HeroInfo> = {};
         for (const h of Object.values(raw ?? {})) {
           map[h.id] = {
             id: h.id,
             name: h.localized_name,
             img: h.img ? `${STEAM_CDN}${h.img.replace(/\?$/, "")}` : null,
+            slug: h.name ? h.name.replace(/^npc_dota_hero_/, "") : null,
           };
         }
         return map;
@@ -40,7 +43,7 @@ export function loadHeroes(): Promise<Record<number, HeroInfo>> {
 }
 
 export function heroOf(heroes: Record<number, HeroInfo> | undefined, heroId: number): HeroInfo {
-  return heroes?.[heroId] ?? { id: heroId, name: heroId ? `Herói #${heroId}` : "?", img: null };
+  return heroes?.[heroId] ?? { id: heroId, name: heroId ? `Herói #${heroId}` : "?", img: null, slug: null };
 }
 
 // ---------------------------------------------------------------- Utilidades

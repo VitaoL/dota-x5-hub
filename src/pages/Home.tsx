@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Crown, HandHelping, Skull, Swords, Trophy } from "lucide-react";
-import { Empty, MatchCard, PlayerPhoto } from "@/components/bits";
+import { Empty, HeroCutoutCard, MatchCard, PlayerPhoto } from "@/components/bits";
 import { GangZoeira } from "@/components/zoeira";
 import { SEASON } from "@/config";
 import { useGangZoeira } from "@/lib/hooks";
@@ -69,12 +69,14 @@ export function Home({ data }: { data: X5Data }) {
             <div className="rounded-lg border border-gold/40 bg-lava p-4">
               <div className="flex flex-wrap justify-center gap-3">
                 {champs.players.map((p) => (
-                  <a key={p.id} href={`#/jogador/${p.id}`} className="group w-[30%] text-center sm:w-[18%]">
-                    <PlayerPhoto
+                  <a key={p.id} href={`#/jogador/${p.id}`} className="group w-[30%] sm:w-[18%]">
+                    <HeroCutoutCard
                       player={p}
-                      className="aspect-square w-full rounded-md ring-2 ring-gold/60 transition group-hover:scale-[1.03] group-hover:ring-gold"
+                      heroId={
+                        data.stats.find((s) => s.matchId === champs.match.id && s.playerId === p.id)?.heroId ?? 0
+                      }
+                      className="ring-2 ring-gold/60 transition group-hover:scale-[1.03] group-hover:ring-gold"
                     />
-                    <p className="mt-2 truncate font-display text-sm font-bold group-hover:text-gold">{p.nickname}</p>
                   </a>
                 ))}
               </div>
