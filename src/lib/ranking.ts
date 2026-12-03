@@ -51,6 +51,36 @@ export function buildStandings(players: Player[], matches: Match[], stats: Match
   });
 }
 
+export interface RecentForm {
+  /** Últimos resultados (true = vitória), do mais antigo para o mais novo. */
+  results: boolean[];
+  /** Sequência atual (da partida mais nova para trás), em todas as partidas do jogador. */
+  streak: { kind: "win" | "loss"; count: number } | null;
+}
+
+/** Forma recente de um jogador: últimas `n` partidas e a sequência de vitórias/derrotas em andamento. */
+export function recentForm(playerId: string, matches: Match[], stats: MatchStat[], n = 5): RecentForm {
+  const byId = new Map(matches.map((m) => [m.id, m]));
+  const mine = stats
+    .filter((s) => s.playerId === playerId && byId.has(s.matchId))
+    .map((s) => ({ match: byId.get(s.matchId)!, won: byId.get(s.matchId)!.winner === s.team }))
+    .sort(
+      (a, b) =>
+        b.match.playedAt.localeCompare(a.match.playedAt) || b.match.createdAt.localeCompare(a.match.createdAt),
+    );
+  if (!mine.length) return { results: [], streak: null };
+
+  let count = 0;
+  while (count < mine.length && mine[count].won === mine[0].won) count += 1;
+  return {
+    results: mine
+      .slice(0, n)
+      .map((r) => r.won)
+      .reverse(),
+    streak: { kind: mine[0].won ? "win" : "loss", count },
+  };
+}
+
 /** Ordena quem jogou pelo menos uma partida. */
 export function sortStandings(list: Standing[], key: SortKey): Standing[] {
   return list
@@ -62,6 +92,11 @@ export function sortStandings(list: Standing[], key: SortKey): Standing[] {
         b.kda - a.kda ||
         a.player.nickname.localeCompare(b.player.nickname),
     );
+}
+
+/** Líder do ranking: o 1º lugar do pódio (mais vitórias), só entre quem já jogou. Null se ninguém jogou. */
+export function rankingLeader(standings: Standing[]): Standing | null {
+  return sortStandings(standings, "wins")[0] ?? null;
 }
 
 /** Time vencedor da partida mais recente (os "últimos campeões"). */

@@ -1,4 +1,9 @@
+import { buildDemoData } from "@/lib/demo";
+import { SEED_PLAYERS } from "@/lib/seed";
 import { supabase } from "@/lib/supabase";
+
+/** Modo demonstração: dados inventados, só no navegador. `vite --mode demo` ou VITE_DEMO=1. */
+export const IS_DEMO = import.meta.env.MODE === "demo" || import.meta.env.VITE_DEMO === "1";
 
 // ---------------------------------------------------------------- Tipos
 
@@ -53,7 +58,7 @@ export interface X5Data {
 }
 
 export interface X5Store {
-  mode: "supabase" | "local";
+  mode: "supabase" | "local" | "demo";
   load(): Promise<X5Data>;
   savePlayer(input: PlayerInput, id?: string): Promise<void>;
   deletePlayer(id: string): Promise<void>;
@@ -67,6 +72,26 @@ function byNewest(a: Match, b: Match) {
 
 // ---------------------------------------------------------------- Supabase
 
+const PAGE_SIZE = 1000;
+
+/**
+ * Busca todas as linhas de uma tabela em páginas (o PostgREST limita cada resposta, em geral a 1000).
+ * `page(from, to)` deve devolver uma consulta nova, com ordem estável, para as páginas não se sobreporem.
+ */
+export async function fetchAllPages<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null }>,
+  pageSize = PAGE_SIZE,
+): Promise<T[]> {
+  const all: T[] = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await page(from, from + pageSize - 1);
+    if (error) throw new Error(error.message);
+    const rows = data ?? [];
+    all.push(...rows);
+    if (rows.length < pageSize) return all;
+  }
+}
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 function supabaseStore(): X5Store {
   const db = supabase!;
@@ -79,16 +104,15 @@ function supabaseStore(): X5Store {
   return {
     mode: "supabase",
     async load() {
-      const [p, m, s] = await Promise.all([
-        db.from("players").select("*").order("nickname"),
-        db.from("matches").select("*"),
-        db.from("match_stats").select("*"),
+      const [pData, mData, sData] = await Promise.all([
+        fetchAllPages<any>((from, to) =>
+          db.from("players").select("*").order("nickname").order("id").range(from, to),
+        ),
+        fetchAllPages<any>((from, to) => db.from("matches").select("*").order("id").range(from, to)),
+        fetchAllPages<any>((from, to) => db.from("match_stats").select("*").order("id").range(from, to)),
       ]);
-      fail(p.error);
-      fail(m.error);
-      fail(s.error);
       return {
-        players: (p.data ?? []).map((r: any) => ({
+        players: pData.map((r: any) => ({
           id: r.id,
           nickname: r.nickname,
           dotaAccountId: r.dota_account_id ? Number(r.dota_account_id) : null,
@@ -96,7 +120,7 @@ function supabaseStore(): X5Store {
           hero: r.signature_hero,
           description: r.description,
         })),
-        matches: (m.data ?? [])
+        matches: mData
           .map((r: any) => ({
             id: r.id,
             externalMatchId: String(r.external_match_id ?? ""),
@@ -109,7 +133,7 @@ function supabaseStore(): X5Store {
             createdAt: r.created_at,
           }))
           .sort(byNewest),
-        stats: (s.data ?? []).map((r: any) => ({
+        stats: sData.map((r: any) => ({
           matchId: r.match_id,
           playerId: r.player_id,
           team: r.team,
@@ -179,7 +203,12 @@ function supabaseStore(): X5Store {
         })),
       );
       if (st.error) {
-        await db.from("matches").delete().eq("id", matchId);
+        const undo = await db.from("matches").delete().eq("id", matchId);
+        if (undo.error) {
+          throw new Error(
+            "A partida foi salva, mas sem as estatísticas, e não deu para desfazer. Remova essa partida em \"Partidas\" antes de tentar de novo.",
+          );
+        }
         fail(st.error);
       }
     },
@@ -195,60 +224,52 @@ function supabaseStore(): X5Store {
 // ---------------------------------------------------------------- Local (navegador)
 
 const LOCAL_KEY = "x5-hub:v1";
+export const DEMO_KEY = "x5-hub:demo:v1";
 
-const SEED_PLAYERS: PlayerInput[] = [
-  { nickname: "Aquino", dotaAccountId: 14891004, photo: null, hero: null, description: "Aquinozord na OpenDota" },
-  { nickname: "Andrezaoquebra", dotaAccountId: null, photo: "Andrezaoquebra.jpg", hero: "Earth Spirit", description: null },
-  { nickname: "Barney Barney", dotaAccountId: null, photo: "Barney-barney.jpg", hero: "Techies", description: null },
-  { nickname: "Boca Fofa", dotaAccountId: null, photo: "Boca-fofa.jpg", hero: "Todos os heróis", description: null },
-  { nickname: "Bruneca", dotaAccountId: null, photo: "Bruneca.jpg", hero: null, description: null },
-  { nickname: "Duda", dotaAccountId: null, photo: "Duda.jpg", hero: "Sniper", description: null },
-  { nickname: "Gashowza", dotaAccountId: null, photo: "Gashowza.jpg", hero: null, description: null },
-  { nickname: "Giandonha", dotaAccountId: null, photo: "Giandonha.jpg", hero: "Pudge", description: null },
-  { nickname: "Godao", dotaAccountId: null, photo: "Godao.jpg", hero: null, description: null },
-  { nickname: "Jao Geraldo", dotaAccountId: null, photo: "Jao-Geraldo.jpg", hero: "Jakiro", description: null },
-  { nickname: "Jorge Drew", dotaAccountId: null, photo: "Jorge-drew.jpg", hero: null, description: null },
-  { nickname: "Kn Danz", dotaAccountId: null, photo: "Kn-danz.jpg", hero: null, description: null },
-  { nickname: "Kylian Dictador", dotaAccountId: null, photo: "Kylian-dictador.jpg", hero: null, description: null },
-  { nickname: "Lanchester", dotaAccountId: null, photo: "Lanchester.jpg", hero: "Invoker", description: null },
-  { nickname: "Perineo", dotaAccountId: null, photo: "Perineo.jpg", hero: null, description: null },
-  { nickname: "Purganja", dotaAccountId: null, photo: "Purganja.jpg", hero: null, description: null },
-];
+export interface LocalStoreOptions {
+  key?: string;
+  /** Dados iniciais quando não há nada salvo. Padrão: o cadastro da galera, sem partidas. */
+  seed?: () => X5Data;
+  mode?: "local" | "demo";
+}
 
 function newId() {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-export function localStore(storage: Storage | null = safeStorage()): X5Store {
+export function localStore(storage: Storage | null = safeStorage(), opts: LocalStoreOptions = {}): X5Store {
+  const key = opts.key ?? LOCAL_KEY;
   let memory: X5Data | null = null;
 
   const read = (): X5Data => {
     if (memory) return memory;
     try {
-      const raw = storage?.getItem(LOCAL_KEY);
+      const raw = storage?.getItem(key);
       if (raw) return (memory = JSON.parse(raw) as X5Data);
     } catch {
       /* dado corrompido: recomeça */
     }
-    memory = {
-      players: SEED_PLAYERS.map((p) => ({ ...p, id: newId() })),
-      matches: [],
-      stats: [],
-    };
+    memory = opts.seed
+      ? opts.seed()
+      : {
+          players: SEED_PLAYERS.map((p) => ({ ...p, id: newId() })),
+          matches: [],
+          stats: [],
+        };
     write(memory);
     return memory;
   };
   const write = (data: X5Data) => {
     memory = data;
     try {
-      storage?.setItem(LOCAL_KEY, JSON.stringify(data));
+      storage?.setItem(key, JSON.stringify(data));
     } catch {
       /* sem storage: fica só em memória */
     }
   };
 
   return {
-    mode: "local",
+    mode: opts.mode ?? "local",
     async load() {
       const d = read();
       return {
@@ -309,4 +330,8 @@ function safeStorage(): Storage | null {
   }
 }
 
-export const store: X5Store = supabase ? supabaseStore() : localStore();
+export const store: X5Store = IS_DEMO
+  ? localStore(safeStorage(), { key: DEMO_KEY, seed: () => buildDemoData(Date.now()), mode: "demo" })
+  : supabase
+    ? supabaseStore()
+    : localStore();

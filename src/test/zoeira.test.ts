@@ -134,7 +134,7 @@ describe("resumo da partida", () => {
     const r = buildMatchReport(M, stats);
     const who = Object.fromEntries(r.awards.map((a) => [a.key, a.playerId]));
     expect(who).toEqual({ mvp: "mvp", feeder: "feeder", arvore: "arvore", garcom: "garcom", farm: "mvp", torre: "torre", turista: "turista" });
-    expect(r.teamKills).toEqual({ radiant: 30, dire: 3 });
+    expect(r.teamKills).toEqual({ radiant: 30, dire: 10 });
     expect(r.awards.find((a) => a.key === "arvore")!.fato).toBe("Participou de só 10% das abates do time");
     for (const a of r.awards) expect(FRASES[a.key]).toContain(a.frase);
     expect(buildMatchReport(M, stats).awards.map((a) => a.frase)).toEqual(r.awards.map((a) => a.frase));

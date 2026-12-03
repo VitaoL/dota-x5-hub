@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { autoLinkPlayers, linkProblem } from "@/lib/link";
 import { formatDuration, formatRankTier, parseAccountId, parseMatchId, type OpenDotaMatchPlayer } from "@/lib/opendota";
-import { buildStandings, calculateKda, latestChampions, sortStandings } from "@/lib/ranking";
+import { buildStandings, calculateKda, latestChampions, rankingLeader, sortStandings } from "@/lib/ranking";
 import { localStore, type Match, type MatchStat, type Player } from "@/lib/store";
 
 const P = (id: string, dota: number | null = null): Player => ({
@@ -64,6 +64,32 @@ describe("ranking do X5", () => {
   it("ranking ignora quem não jogou e ordena pelo critério", () => {
     const sorted = sortStandings(buildStandings(players, matches, stats), "deaths");
     expect(sorted.map((s) => s.player.id)).toEqual(["bia", "ana"]);
+  });
+
+  it("líder é null quando ninguém jogou", () => {
+    expect(rankingLeader(buildStandings(players, [], []))).toBeNull();
+    expect(rankingLeader([])).toBeNull();
+  });
+
+  it("líder com só 2 jogadores e 1 partida é o vencedor", () => {
+    const duo = [P("ana"), P("bia")];
+    const one = [M("m1", "radiant", "2026-11-01")];
+    const rows = [S("m1", "ana", "radiant", 1, 1, 1), S("m1", "bia", "dire", 9, 0, 9)];
+    expect(rankingLeader(buildStandings(duo, one, rows))?.player.id).toBe("ana");
+  });
+
+  it("líder desempata igual ao sortStandings (vitórias, KDA, apelido) e bate com o 1º do pódio", () => {
+    // ana e bia empatam em vitórias: o KDA decide, igual ao pódio.
+    const standings = buildStandings(players, matches, stats);
+    const podiumFirst = sortStandings([...standings], "wins")[0];
+    expect(rankingLeader(standings)?.player.id).toBe(podiumFirst.player.id);
+
+    const tied = buildStandings([P("zed"), P("abel")], [M("m1", "radiant", "2026-11-01")], [
+      S("m1", "zed", "radiant", 5, 1, 5),
+      S("m1", "abel", "radiant", 5, 1, 5),
+    ]);
+    expect(rankingLeader(tied)?.player.id).toBe("abel");
+    expect(rankingLeader(tied)).toBe(sortStandings([...tied], "wins")[0]);
   });
 
   it("últimos campeões = vencedores da partida mais nova", () => {
