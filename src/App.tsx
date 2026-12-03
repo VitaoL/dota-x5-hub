@@ -11,6 +11,7 @@ import { Matches } from "@/pages/Matches";
 import { MatchView } from "@/pages/MatchView";
 import { PlayerProfile } from "@/pages/PlayerProfile";
 import { Players } from "@/pages/Players";
+import { StartMatch } from "@/pages/StartMatch";
 
 function useHashRoute() {
   const read = () => window.location.hash.replace(/^#/, "") || "/";
@@ -27,6 +28,7 @@ function useHashRoute() {
 }
 
 const NAV = [
+  { href: "#/jogar", label: "Iniciar partida", short: "Jogar", match: (r: string) => r === "/jogar" },
   { href: "#/jogadores", label: "Jogadores", match: (r: string) => r.startsWith("/jogador") },
   { href: "#/partidas", label: "Partidas", match: (r: string) => r.startsWith("/partida") },
 ];
@@ -39,6 +41,7 @@ export default function App() {
 
   let page: React.ReactNode;
   if (route === "/entrar") page = <Login />;
+  else if (route === "/jogar") page = <StartMatch />;
   else if (isLoading) page = <p className="p-12 text-center text-muted-foreground">Carregando o X5…</p>;
   else if (error || !data)
     page = <p className="p-12 text-center text-dire">Não deu pra carregar os dados: {(error as Error)?.message}</p>;
@@ -56,7 +59,7 @@ export default function App() {
       <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
           <a href="#/" className="flex items-center gap-2 font-display text-lg font-extrabold">
-            <Swords className="size-5 text-primary" /> X5 da Galera
+            <Swords className="size-5 text-primary" aria-label="X5 da Galera" /> <span className="hidden sm:inline">X5 da Galera</span>
           </a>
           <nav className="flex items-center gap-1 text-sm sm:gap-3">
             <span className="hidden text-xs font-bold uppercase text-gold sm:inline">{SEASON}</span>
@@ -65,11 +68,18 @@ export default function App() {
                 key={n.href}
                 href={n.href}
                 className={cn(
-                  "rounded px-2 py-1 font-semibold hover:text-gold",
+                  "rounded px-1.5 py-1 font-semibold hover:text-gold sm:px-2",
                   n.match(route) && "text-gold",
                 )}
               >
-                {n.label}
+                {"short" in n ? (
+                  <>
+                    <span className="sm:hidden">{n.short}</span>
+                    <span className="hidden sm:inline">{n.label}</span>
+                  </>
+                ) : (
+                  n.label
+                )}
               </a>
             ))}
             <a
@@ -86,7 +96,7 @@ export default function App() {
               onClick={() => setTourOpen(true)}
               className="inline-flex cursor-pointer items-center gap-1 rounded border border-gold/40 bg-gold/10 px-2.5 py-1 text-xs font-bold text-gold hover:bg-gold/20"
             >
-              <HelpCircle className="size-3.5" /> Dúvida
+              <HelpCircle className="size-3.5" aria-label="Dúvida" /> <span className="hidden sm:inline">Dúvida</span>
             </button>
           </nav>
         </div>
