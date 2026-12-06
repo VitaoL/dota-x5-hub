@@ -3,22 +3,41 @@ import { cn } from "@/lib/utils";
 import { AegisFallback } from "./AegisFallback";
 import type { AegisHandle } from "./aegis-three";
 
+/** Caminhos do modelo (relativos ao `base` do Vite). Ficam aqui para não puxar o three.js. */
+const MODEL_PATHS = { full: "models/aegis.glb", lite: "models/aegis-lite.glb" } as const;
+
 /**
- * Brasão "Aegis" 3D com fallback. Ciclo de vida:
- *  1. Renderiza o AegisFallback (SVG + brilho + brasas CSS).
- *  2. Só depois de idle (requestIdleCallback / setTimeout) E com o bloco perto da tela
- *     testa WebGL e faz `import("./aegis-three")` (three.js fica em chunk separado).
- *  3. Canvas faz fade-in depois do primeiro frame. Qualquer falha -> fica/volta no fallback.
+ * Aegis 3D com fallback. A única Aegis exibida é o modelo real (GLB); nunca há brasão
+ * provisório. Ciclo de vida:
+ *  1. Renderiza só a atmosfera (AegisFallback: brilho dourado + brasas CSS).
+ *  2. Testa WebGL e, assim que o bloco está perto da tela (sem esperar idle: o hero fica no
+ *     topo da Home), baixa o GLB (full ou lite) EM PARALELO com o `import("./aegis-three")`
+ *     (three.js fica em chunk separado). O ArrayBuffer vai para createAegis: baixa uma vez só.
+ *  3. O canvas só fica visível no primeiro frame, que já tem o modelo; ele se materializa
+ *     (fade + escala + subida) sobre o brilho. Falha em qualquer etapa (sem WebGL, rede,
+ *     decodificação, contexto perdido) -> permanece/volta só com a atmosfera.
  *
  * Props:
  *  - className: classes do contêiner (mescladas com `relative overflow-hidden`; posição/tamanho do chamador vencem).
  *  - intensity: "full" | "lite". Sem valor: automático (lite em ponteiro grosso ou <=4 núcleos).
- *  - align: "right" desloca o brasão para a direita em telas largas (texto do hero à esquerda).
+ *  - align: "right" desloca a Aegis para a direita em telas largas (texto do hero à esquerda).
  *
  * Mais botões de ajuste (luz, brasas, paralaxe) em TUNING dentro de aegis-three.ts.
  */
 
 type Status = "fallback" | "loading" | "webgl";
+
+/**
+ * Rede de segurança: esmaece as bordas do canvas (topo/base/lados) para que nunca apareça uma
+ * borda dura, mesmo que algo desenhe com alpha > 0 até o limite. Os fades são curtos (6%) para
+ * não cortar a Aegis, que fica bem dentro do enquadramento.
+ */
+const CANVAS_MASK = (() => {
+  const m =
+    "linear-gradient(to bottom, transparent, #000 6%, #000 94%, transparent), " +
+    "linear-gradient(to right, transparent, #000 6%, #000 94%, transparent)";
+  return { maskImage: m, WebkitMaskImage: m, maskComposite: "intersect", WebkitMaskComposite: "source-in" } as const;
+})();
 
 const mq = (q: string) => typeof window.matchMedia === "function" && window.matchMedia(q).matches;
 
@@ -55,13 +74,16 @@ export function AegisScene({
 
     let cancelled = false;
     let handle: AegisHandle | null = null;
-    let idleDone = false;
-    let near = typeof IntersectionObserver === "undefined"; // sem IO: considera perto
+    // Sem IO considera perto; com IO, mede já no mount (o 1º callback do IO pode atrasar) para
+    // começar o download imediatamente quando o hero está no topo da página.
+    const rect0 = wrap.getBoundingClientRect();
+    const measuredNear = rect0.bottom > -200 && rect0.top < window.innerHeight + 200;
+    let near = typeof IntersectionObserver === "undefined" || measuredNear;
     let inView = near;
     let pageVisible = typeof document === "undefined" || document.visibilityState !== "hidden";
     let loadStarted = false;
-    let idleId: number | null = null;
-    let timeoutId: number | null = null;
+    let errored = false; // onError pode chegar antes de createAegis retornar
+    const abort = new AbortController();
     let io: IntersectionObserver | null = null;
     let ro: ResizeObserver | null = null;
     let pointerBound = false;
@@ -103,12 +125,19 @@ export function AegisScene({
     };
 
     const load = async () => {
-      if (loadStarted || cancelled || !idleDone || !near) return;
+      if (loadStarted || cancelled || !near) return;
       loadStarted = true;
       if (!probeWebGL()) return;
       setStatus("loading");
       try {
-        const mod = await import("./aegis-three");
+        // GLB e chunk do three.js em paralelo; o GLB é baixado só aqui.
+        const url = `${import.meta.env.BASE_URL}${lite ? MODEL_PATHS.lite : MODEL_PATHS.full}`;
+        const modelP = fetch(url, { signal: abort.signal }).then((r) => {
+          if (!r.ok) throw new Error(`Aegis: GLB HTTP ${r.status}`);
+          return r.arrayBuffer();
+        });
+        modelP.catch(() => {}); // evita rejeição sem tratamento se o import falhar antes
+        const [mod, modelData] = await Promise.all([import("./aegis-three"), modelP]);
         if (cancelled) return;
         const rect = wrap.getBoundingClientRect();
         canvas.width = Math.max(1, Math.floor(rect.width));
@@ -117,16 +146,23 @@ export function AegisScene({
           reducedMotion,
           lite,
           align,
+          modelData,
           onFirstFrame: () => {
             if (cancelled) return;
             setReady(true);
             setStatus("webgl");
           },
+          onError: (err) => {
+            errored = true;
+            if (!cancelled) console.warn("Aegis: modelo 3D indisponível, mantendo só o brilho.", err);
+            fail();
+          },
           onContextLost: fail,
         });
-        if (cancelled) {
+        if (cancelled || errored) {
           handle.dispose();
           handle = null;
+          if (errored) fail(); // garante status "fallback" sem listeners/observers
           return;
         }
         if (finePointer && !reducedMotion) {
@@ -141,7 +177,8 @@ export function AegisScene({
           ro.observe(wrap);
         }
         sync();
-      } catch {
+      } catch (err) {
+        if (!cancelled) console.warn("Aegis: modelo 3D indisponível, mantendo só o brilho.", err);
         fail();
       }
     };
@@ -161,20 +198,11 @@ export function AegisScene({
       io.observe(wrap);
     }
 
-    const onIdle = () => {
-      idleDone = true;
-      void load();
-    };
-    if (typeof requestIdleCallback === "function") {
-      idleId = requestIdleCallback(onIdle, { timeout: 2500 });
-    } else {
-      timeoutId = window.setTimeout(onIdle, 200);
-    }
+    void load(); // sem IntersectionObserver `near` já é true; com ele, o 1º callback dispara o load
 
     return () => {
       cancelled = true;
-      if (idleId !== null && typeof cancelIdleCallback === "function") cancelIdleCallback(idleId);
-      if (timeoutId !== null) clearTimeout(timeoutId);
+      abort.abort();
       io?.disconnect();
       ro?.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
@@ -191,9 +219,8 @@ export function AegisScene({
       </div>
       <canvas
         ref={canvasRef}
-        className={`absolute inset-0 h-full w-full transition-opacity duration-700 ${
-          ready ? "opacity-100" : "opacity-0"
-        }`}
+        className={`absolute inset-0 h-full w-full ${ready ? "opacity-100" : "opacity-0"}`}
+        style={CANVAS_MASK}
       />
     </div>
   );

@@ -56,7 +56,7 @@ src/
     Login.tsx           entrar (e, em modo local/demo, zerar os dados)
   components/
     broadcast/          peças de "transmissão" reaproveitáveis (veja abaixo)
-    aegis/              brasão 3D (AegisScene, AegisFallback, aegis-three.ts)
+    aegis/              Aegis 3D (AegisScene, AegisFallback, aegis-three.ts)
     shell/              SiteHeader, MobileTabBar, ModeBanner, SiteFooter, nav.ts (itens do menu)
     home/               AegisHero, Podium, RankingTable
     match/              AwardCard, TeamColumn, format.ts (páginas de partida)
@@ -228,15 +228,15 @@ Importe de `@/components/broadcast`.
 
 ### Aegis 3D (`src/components/aegis/`)
 
-Brasão dourado do início, em three.js.
+Aegis dourada do início, em three.js. A única Aegis exibida é o modelo real (`.glb`); não existe brasão provisório.
 
-- **Tem que continuar lazy.** `AegisScene` mostra o `AegisFallback` (SVG + brilho + brasas CSS) primeiro e só faz `import("./aegis-three")` depois do idle **e** com o bloco perto da tela. **Nunca importe `aegis-three.ts` de forma estática**, senão o three.js entra no bundle inicial. O build tem que mostrar `WebGLRenderer` só fora do chunk `index-*`.
-- **Modelo real + brasão procedural.** O modelo da Aegis fica em `public/models/` (`aegis.glb` no desktop, `aegis-lite.glb` em celular/ponteiro grosso/4 núcleos ou menos). Ele é carregado sob demanda (GLTFLoader + MeshoptDecoder, dentro do chunk lazy `aegis-three`): o brasão procedural (`crest-shape.ts`) aparece primeiro como placeholder instantâneo e é trocado pelo modelo com uma transição curta (instantânea com movimento reduzido); se o carregamento falhar, o brasão procedural fica (um `console.warn`). Nada de HDRIs externos.
+- **Tem que continuar lazy.** `AegisScene` mostra primeiro só a atmosfera (`AegisFallback`: brilho dourado + brasas CSS, **sem nenhum brasão**) e, assim que o bloco está perto da tela (sem esperar idle: o hero é o topo da Home), faz o `fetch` do `.glb` **em paralelo** com o `import("./aegis-three")`. **Nunca importe `aegis-three.ts` de forma estática**, senão o three.js entra no bundle inicial. O build tem que mostrar `WebGLRenderer`/`GLTFLoader` só fora do chunk `index-*`.
+- **O modelo é a única Aegis.** Fica em `public/models/` (`aegis.glb` no desktop, `aegis-lite.glb` em celular/ponteiro grosso/4 núcleos ou menos; a escolha é do `AegisScene`). O arquivo é baixado uma única vez (com `AbortController`, cancelado ao desmontar) e o `ArrayBuffer` vai para `createAegis`, que decodifica com `GLTFLoader.parse` + `MeshoptDecoder`. O canvas só aparece no primeiro frame, que já contém o modelo; ele "se materializa" (fade + leve escala/subida, ~0,7 s; instantâneo com movimento reduzido) sobre o brilho, no mesmo enquadramento de antes (`computeFit`/`modelFit`). Nada de HDRIs externos.
 - **Como os `.glb` foram gerados** (origem: o GLB de 27 MB do Sketchfab, texturas 1k, que não fica no repositório):
   - `npx @gltf-transform/cli optimize in.glb public/models/aegis.glb --compress meshopt --texture-compress webp --texture-size 1024`
   - lite: `npx @gltf-transform/cli optimize in.glb public/models/aegis-lite.glb --compress meshopt --texture-compress webp --texture-size 512 --simplify-ratio 0.5 --simplify-error 0.001`
 - **Créditos/licença do modelo:** ver rodapé (a preencher).
-- **Fallback:** sem WebGL, erro no import ou `webglcontextlost`, fica o SVG.
+- **Falhas:** sem WebGL, GLB com erro de rede/404, falha ao decodificar, erro no import ou `webglcontextlost`: continua só o brilho + brasas CSS (um `console.warn`), nunca uma Aegis "genérica".
 - **Movimento reduzido:** desenha um único frame, sem loop e sem paralaxe.
 - **Desempenho:** DPR limitado (1,5 em tela estreita, 2 no resto); versão "lite" (menos brasas, sem antialias) em ponteiro grosso ou 4 núcleos ou menos; pausa fora da tela e com a aba escondida; `dispose` limpa tudo.
 - **Ajuste:** o objeto `TUNING` no topo de `aegis-three.ts` (exposição, luzes, quantidade e velocidade das brasas, rotação, paralaxe, deslocamento à direita, campo de visão, tamanho/giro do modelo).
