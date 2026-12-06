@@ -65,14 +65,14 @@ export function useGangZoeira(players: Player[]): {
   };
 }
 
-/** Organizador logado? No modo local, quem abre o site é o organizador. */
+/** Organizador logado? Nos modos local e demo, quem abre o site é o organizador. */
 export function useAuth() {
   const [session, setSession] = useState<Session | null>(null);
-  const [isAdmin, setIsAdmin] = useState(store.mode === "local");
-  const [ready, setReady] = useState(store.mode === "local");
+  const [isAdmin, setIsAdmin] = useState(store.mode !== "supabase");
+  const [ready, setReady] = useState(store.mode !== "supabase");
 
   useEffect(() => {
-    if (!supabase) return;
+    if (store.mode !== "supabase" || !supabase) return;
     const check = async (s: Session | null) => {
       setSession(s);
       if (!s) {

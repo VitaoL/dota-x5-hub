@@ -1,17 +1,20 @@
-import { useEffect, useState } from "react";
-import { HelpCircle, Swords } from "lucide-react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { LazyMotion, MotionConfig, domAnimation } from "motion/react";
 import { Toaster } from "sonner";
 import { ProductTour } from "@/components/product-tour";
-import { SEASON } from "@/config";
+import { MobileTabBar } from "@/components/shell/MobileTabBar";
+import { SiteFooter } from "@/components/shell/SiteFooter";
+import { SiteHeader } from "@/components/shell/SiteHeader";
 import { useAuth, useX5Data } from "@/lib/hooks";
-import { cn } from "@/lib/utils";
 import { Home } from "@/pages/Home";
-import { Login } from "@/pages/Login";
-import { Matches } from "@/pages/Matches";
-import { MatchView } from "@/pages/MatchView";
-import { PlayerProfile } from "@/pages/PlayerProfile";
-import { Players } from "@/pages/Players";
-import { StartMatch } from "@/pages/StartMatch";
+
+const Login = lazy(() => import("@/pages/Login").then((m) => ({ default: m.Login })));
+const Matches = lazy(() => import("@/pages/Matches").then((m) => ({ default: m.Matches })));
+const MatchView = lazy(() => import("@/pages/MatchView").then((m) => ({ default: m.MatchView })));
+const PlayerProfile = lazy(() => import("@/pages/PlayerProfile").then((m) => ({ default: m.PlayerProfile })));
+const Players = lazy(() => import("@/pages/Players").then((m) => ({ default: m.Players })));
+const StartMatch = lazy(() => import("@/pages/StartMatch").then((m) => ({ default: m.StartMatch })));
+const Teams = lazy(() => import("@/pages/Teams").then((m) => ({ default: m.Teams })));
 
 function useHashRoute() {
   const read = () => window.location.hash.replace(/^#/, "") || "/";
@@ -27,11 +30,20 @@ function useHashRoute() {
   return route;
 }
 
-const NAV = [
-  { href: "#/jogar", label: "Iniciar partida", short: "Jogar", match: (r: string) => r === "/jogar" },
-  { href: "#/jogadores", label: "Jogadores", match: (r: string) => r.startsWith("/jogador") },
-  { href: "#/partidas", label: "Partidas", match: (r: string) => r.startsWith("/partida") },
-];
+/** Carregando: placar vazio com altura fixa, pra página não pular quando chega. */
+function PageFallback({ label = "Carregando o X5" }: { label?: string }) {
+  return (
+    <main className="shell min-h-[60vh] py-8" role="status" aria-live="polite">
+      <p className="label-caps text-gold">{label}</p>
+      <div aria-hidden className="mt-3 h-10 w-2/3 max-w-sm animate-pulse bg-secondary chamfer-sm" />
+      <div aria-hidden className="rule-gold mt-4" />
+      <div aria-hidden className="mt-6 grid gap-3 sm:grid-cols-2">
+        <div className="h-32 animate-pulse bg-card chamfer" />
+        <div className="h-32 animate-pulse bg-card chamfer" />
+      </div>
+    </main>
+  );
+}
 
 export default function App() {
   const route = useHashRoute();
@@ -42,9 +54,15 @@ export default function App() {
   let page: React.ReactNode;
   if (route === "/entrar") page = <Login />;
   else if (route === "/jogar") page = <StartMatch />;
-  else if (isLoading) page = <p className="p-12 text-center text-muted-foreground">Carregando o X5…</p>;
+  else if (route === "/times") page = <Teams />;
+  else if (isLoading) page = <PageFallback />;
   else if (error || !data)
-    page = <p className="p-12 text-center text-dire">Não deu pra carregar os dados: {(error as Error)?.message}</p>;
+    page = (
+      <main className="shell py-12">
+        <p className="tag tag-dire">Erro</p>
+        <p className="mt-3 text-dire">Não deu pra carregar os dados: {(error as Error)?.message}</p>
+      </main>
+    );
   else if (route === "/jogadores") page = <Players data={data} isAdmin={isAdmin} />;
   else if (route.startsWith("/jogador/")) page = <PlayerProfile data={data} playerId={route.slice("/jogador/".length)} />;
   else if (route === "/partidas") page = <Matches data={data} isAdmin={isAdmin} />;
@@ -52,70 +70,44 @@ export default function App() {
   else page = <Home data={data} />;
 
   return (
-    <div className="min-h-screen">
-      <Toaster richColors position="top-right" theme="dark" />
-      <ProductTour open={tourOpen} onClose={() => setTourOpen(false)} />
+    <LazyMotion features={domAnimation} strict>
+      <MotionConfig reducedMotion="user">
+        <div className="pb-tabbar min-h-screen overflow-x-clip">
+          <Toaster
+            position="top-right"
+            theme="dark"
+            toastOptions={{
+              unstyled: true,
+              classNames: {
+                toast:
+                  "chamfer-sm flex w-full items-start gap-3 border-l-4 border-gold bg-card px-4 py-3 text-sm text-foreground shadow-panel",
+                title: "font-display text-base font-bold uppercase tracking-wide",
+                description: "text-muted-foreground",
+                success: "!border-radiant",
+                error: "!border-dire",
+                warning: "!border-gold",
+                info: "!border-gold",
+                actionButton: "tap chamfer-sm bg-primary px-3 font-display font-bold uppercase text-primary-foreground",
+                cancelButton: "tap chamfer-sm bg-secondary px-3 font-display font-bold uppercase text-foreground",
+              },
+            }}
+          />
+          <ProductTour open={tourOpen} onClose={() => setTourOpen(false)} />
 
-      <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
-          <a href="#/" className="flex items-center gap-2 font-display text-lg font-extrabold">
-            <Swords className="size-5 text-primary" aria-label="X5 da Galera" /> <span className="hidden sm:inline">X5 da Galera</span>
-          </a>
-          <nav className="flex items-center gap-1 text-sm sm:gap-3">
-            <span className="hidden text-xs font-bold uppercase text-gold sm:inline">{SEASON}</span>
-            {NAV.map((n) => (
-              <a
-                key={n.href}
-                href={n.href}
-                className={cn(
-                  "rounded px-1.5 py-1 font-semibold hover:text-gold sm:px-2",
-                  n.match(route) && "text-gold",
-                )}
-              >
-                {"short" in n ? (
-                  <>
-                    <span className="sm:hidden">{n.short}</span>
-                    <span className="hidden sm:inline">{n.label}</span>
-                  </>
-                ) : (
-                  n.label
-                )}
-              </a>
-            ))}
-            <a
-              href="#/entrar"
-              className={cn(
-                "rounded px-3 py-1 text-xs font-bold",
-                isAdmin ? "border border-gold/50 text-gold" : "bg-primary text-primary-foreground",
-              )}
-            >
-              {mode === "local" ? "Local" : session ? (isAdmin ? "Organizador" : "Conta") : "Entrar"}
-            </a>
-            <button
-              type="button"
-              onClick={() => setTourOpen(true)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded border border-gold/40 bg-gold/10 px-2.5 py-1 text-xs font-bold text-gold hover:bg-gold/20"
-            >
-              <HelpCircle className="size-3.5" aria-label="Dúvida" /> <span className="hidden sm:inline">Dúvida</span>
-            </button>
-          </nav>
+          <SiteHeader
+            route={route}
+            mode={mode}
+            isAdmin={isAdmin}
+            hasSession={Boolean(session)}
+            onOpenTour={() => setTourOpen(true)}
+          />
+
+          <Suspense fallback={<PageFallback />}>{page}</Suspense>
+
+          <SiteFooter />
+          <MobileTabBar route={route} />
         </div>
-        {mode === "local" && (
-          <p className="border-t border-border bg-secondary/60 px-4 py-1 text-center text-[11px] text-muted-foreground">
-            Modo local: os dados ficam só neste navegador. Configure o Supabase no <code>.env</code> pra valer pra todo mundo.
-          </p>
-        )}
-      </header>
-
-      {page}
-
-      <footer className="border-t border-border py-6 text-center text-xs text-muted-foreground">
-        X5 da Galera · dados de partida pela{" "}
-        <a href="https://www.opendota.com" target="_blank" rel="noreferrer" className="hover:text-gold">
-          OpenDota
-        </a>{" "}
-        · GG WP 🍔
-      </footer>
-    </div>
+      </MotionConfig>
+    </LazyMotion>
   );
 }

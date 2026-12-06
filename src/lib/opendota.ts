@@ -1,3 +1,5 @@
+import { todayKeyBR } from "@/lib/zoeira";
+
 const API_BASE =
   (import.meta.env.VITE_OPENDOTA_API_URL as string | undefined)?.replace(/\/+$/, "") ||
   "https://api.opendota.com/api";
@@ -21,7 +23,10 @@ let heroesPromise: Promise<Record<number, HeroInfo>> | null = null;
 export function loadHeroes(): Promise<Record<number, HeroInfo>> {
   if (!heroesPromise) {
     heroesPromise = fetch(`${API_BASE}/constants/heroes`)
-      .then((r) => (r.ok ? r.json() : {}))
+      .then((r) => {
+        if (!r.ok) throw new Error(`A OpenDota respondeu ${r.status} ao carregar os heróis.`);
+        return r.json();
+      })
       .then((raw: Record<string, { id: number; localized_name: string; name?: string; img?: string }>) => {
         const map: Record<number, HeroInfo> = {};
         for (const h of Object.values(raw ?? {})) {
@@ -34,9 +39,11 @@ export function loadHeroes(): Promise<Record<number, HeroInfo>> {
         }
         return map;
       })
-      .catch(() => {
+      .catch((e) => {
+        // Falha não fica em cache: a próxima chamada tenta de novo.
+        // Quem consome (useHeroes) trata a rejeição e heroOf cai no "Herói #id".
         heroesPromise = null;
-        return {};
+        throw e;
       });
   }
   return heroesPromise;
@@ -305,7 +312,7 @@ export async function fetchMatch(rawMatchId: string): Promise<OpenDotaMatch> {
 
   return {
     matchId: Number(raw.match_id),
-    playedAt: new Date(Number(raw.start_time ?? 0) * 1000).toISOString().slice(0, 10),
+    playedAt: todayKeyBR(Number(raw.start_time ?? 0) * 1000),
     durationSec: Number(raw.duration ?? 0),
     winner: raw.radiant_win ? "radiant" : "dire",
     radiantScore: Number(raw.radiant_score ?? 0),

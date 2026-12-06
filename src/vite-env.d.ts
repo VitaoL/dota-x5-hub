@@ -17,3 +17,8 @@ declare module "virtual:hero-backgrounds" {
   const files: string[];
   export default files;
 }
+
+interface ImportMetaEnv {
+  /** "1" liga o modo demonstração (dados inventados, só no navegador). */
+  readonly VITE_DEMO?: string;
+}

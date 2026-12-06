@@ -28,12 +28,28 @@ export interface MatchReport {
 
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 
+/**
+ * MVP da partida: entre os jogadores do time vencedor, o maior KDA sem arredondar
+ * `(abates + assistências) / max(1, mortes)`; empate: maior dano em herói.
+ * É a única definição usada (página da partida e coroa do card).
+ */
+export function pickMvp<T extends MatchStat>(match: Match, stats: T[]): T | undefined {
+  const kda = (r: MatchStat) => (r.kills + r.assists) / Math.max(1, r.deaths);
+  return stats
+    .filter((r) => r.matchId === match.id && r.team === match.winner)
+    .sort((a, b) => kda(b) - kda(a) || b.heroDamage - a.heroDamage)[0];
+}
+
 /** Monta o resumo de uma partida do X5: participação de cada um e os prêmios da zoeira. */
 export function buildMatchReport(match: Match, stats: MatchStat[]): MatchReport {
   const raw = stats.filter((s) => s.matchId === match.id);
+  // Só jogadores cadastrados são salvos, então o placar da partida é o total real de abates do time.
+  // Sem placar (partida antiga, 0), cai para a soma das linhas salvas.
+  const teamKillsOf = (team: "radiant" | "dire", score: number) =>
+    score > 0 ? score : raw.filter((r) => r.team === team).reduce((s, r) => s + r.kills, 0);
   const teamKills = {
-    radiant: raw.filter((r) => r.team === "radiant").reduce((s, r) => s + r.kills, 0),
-    dire: raw.filter((r) => r.team === "dire").reduce((s, r) => s + r.kills, 0),
+    radiant: teamKillsOf("radiant", match.radiantScore),
+    dire: teamKillsOf("dire", match.direScore),
   };
   const rows: MatchRow[] = raw.map((r) => ({
     ...r,
@@ -47,19 +63,21 @@ export function buildMatchReport(match: Match, stats: MatchStat[]): MatchReport 
     if (!row) return;
     awards.push({ key, label, emoji, playerId: row.playerId, fato, frase: sortear(FRASES[key], `${match.id}|${key}`) });
   };
-  /** Maior valor de `f` (empate: melhor KDA). Sem ninguém com valor > 0, ninguém ganha. */
-  const best = (list: MatchRow[], f: (r: MatchRow) => number) =>
-    [...list].filter((r) => f(r) > 0).sort((a, b) => f(b) - f(a) || b.kda - a.kda)[0];
+  /**
+   * Maior valor de `f`. Empate: melhor KDA, ou o pior quando `empate` é "pior" (Feeder).
+   * Sem ninguém com valor > 0, ninguém ganha.
+   */
+  const best = (list: MatchRow[], f: (r: MatchRow) => number, empate: "melhor" | "pior" = "melhor") =>
+    [...list]
+      .filter((r) => f(r) > 0)
+      .sort((a, b) => f(b) - f(a) || (empate === "melhor" ? b.kda - a.kda : a.kda - b.kda))[0];
   const worst = (list: MatchRow[], f: (r: MatchRow) => number) =>
     [...list].sort((a, b) => f(a) - f(b) || a.kda - b.kda)[0];
 
-  const mvp = best(
-    rows.filter((r) => r.won),
-    (r) => r.kda * 1000 + r.heroDamage / 1000,
-  );
+  const mvp = pickMvp(match, rows);
   give("mvp", "MVP", "👑", mvp, mvp ? `KDA ${mvp.kda.toFixed(1)} (${mvp.kills}/${mvp.deaths}/${mvp.assists})` : "");
 
-  const feeder = best(rows, (r) => r.deaths);
+  const feeder = best(rows, (r) => r.deaths, "pior");
   give("feeder", "Feeder", "💀", feeder, feeder ? `${feeder.deaths} mortes` : "");
 
   // Contador de árvores: precisa de briga acontecendo pra contar.

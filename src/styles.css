@@ -12,6 +12,8 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -24,60 +26,448 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-line-strong: var(--line-strong);
   --color-radiant: var(--radiant);
+  --color-radiant-foreground: var(--radiant-foreground);
+  --color-radiant-deep: var(--radiant-deep);
   --color-dire: var(--dire);
+  --color-dire-strong: var(--dire-strong);
+  --color-dire-deep: var(--dire-deep);
   --color-gold: var(--gold);
+  --color-gold-foreground: var(--gold-foreground);
+  --color-gold-deep: var(--gold-deep);
   --color-silver: var(--silver);
   --color-bronze: var(--bronze);
-  --font-display: "Cinzel", serif;
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-ceremonial: "Cinzel", Georgia, serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --shadow-panel: var(--shadow-panel-value);
+  --shadow-glow-gold: var(--glow-gold);
+  --shadow-glow-radiant: var(--glow-radiant);
+  --shadow-glow-dire: var(--glow-dire);
 }
 
-/* Paleta do X5 da Galera: marrom-escuro, vermelho Dire e dourado. */
+@theme {
+  --animate-marquee: marquee var(--marquee-duration, 40s) linear infinite;
+  --animate-ember-rise: ember-rise 6s ease-in infinite;
+  --animate-pulse-gold: pulse-gold 2s ease-in-out infinite;
+}
+
+/* Transmissão: azul-ardósia escuro, dourado de destaque, Radiant verde e Dire vermelho. */
 :root,
 .dark {
-  --radius: 0.375rem;
-  --background: oklch(0.16 0.012 30);
-  --foreground: oklch(0.94 0.015 80);
-  --card: oklch(0.2 0.015 30);
-  --card-foreground: oklch(0.94 0.015 80);
-  --primary: oklch(0.58 0.2 28);
-  --primary-foreground: oklch(0.98 0.01 80);
-  --secondary: oklch(0.26 0.018 30);
-  --secondary-foreground: oklch(0.94 0.015 80);
-  --muted: oklch(0.24 0.015 30);
-  --muted-foreground: oklch(0.7 0.02 70);
-  --accent: oklch(0.78 0.13 80);
-  --accent-foreground: oklch(0.18 0.02 30);
-  --destructive: oklch(0.6 0.22 25);
-  --border: oklch(0.32 0.02 30);
-  --input: oklch(0.32 0.02 30);
-  --ring: oklch(0.78 0.13 80);
-  --radiant: oklch(0.72 0.16 150);
-  --dire: oklch(0.62 0.2 28);
-  --gold: oklch(0.8 0.14 85);
-  --silver: oklch(0.8 0.01 250);
-  --bronze: oklch(0.65 0.11 55);
+  color-scheme: dark;
+  --radius: 0.25rem;
+  --background: #0a0f17;
+  --foreground: #e9eef5;
+  --card: #111a26;
+  --card-foreground: #e9eef5;
+  --popover: #111a26;
+  --popover-foreground: #e9eef5;
+  --primary: #e9b949;
+  --primary-foreground: #140e02;
+  --secondary: #1a2534;
+  --secondary-foreground: #e9eef5;
+  --muted: #1a2534;
+  --muted-foreground: #9aa8bc;
+  --accent: #f3d27f;
+  --accent-foreground: #140e02;
+  --destructive: #ff6b5e;
+  --border: #2a3748;
+  --input: #5b6b82;
+  --line-strong: #3a4a60;
+  --ring: #e9b949;
+  --radiant: #45d483;
+  --radiant-foreground: #04140b;
+  --radiant-deep: #0e3b25;
+  --dire: #ff6b5e;
+  --dire-strong: #b3261e;
+  --dire-deep: #461512;
+  --gold: #e9b949;
+  --gold-foreground: #140e02;
+  --gold-deep: #a9802e;
+  --silver: #c5ced9;
+  --bronze: #d9925c;
+
+  --ch-sm: 6px;
+  --ch: 12px;
+  --ch-lg: 20px;
+  --shadow-panel-value:
+    inset 0 1px 0 rgb(255 255 255 / 0.04), 0 12px 32px -12px rgb(0 0 0 / 0.6);
+  --glow-gold: 0 0 24px -4px rgb(233 185 73 / 0.45);
+  --glow-radiant: 0 0 24px -4px rgb(69 212 131 / 0.45);
+  --glow-dire: 0 0 24px -4px rgb(255 107 94 / 0.45);
 }
 
 @layer base {
   * {
     border-color: var(--color-border);
   }
+  html {
+    color-scheme: dark;
+  }
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
   }
+  /* Vinheta fixa atrás do conteúdo. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 50% 30%, transparent 55%, rgb(0 0 0 / 0.45) 100%);
+  }
+  /* Grão de filme: ruído SVG fixo, desligado em tela de toque. */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    pointer-events: none;
+    opacity: 0.04;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+    background-size: 160px 160px;
+  }
+  @media (pointer: coarse) {
+    body::after {
+      display: none;
+    }
+  }
 }
 
-@utility bg-lava {
-  background-image:
-    radial-gradient(ellipse at 20% 0%, oklch(0.45 0.18 35 / 0.55), transparent 55%),
-    radial-gradient(ellipse at 85% 10%, oklch(0.4 0.16 20 / 0.5), transparent 50%),
-    radial-gradient(ellipse at 50% 120%, oklch(0.5 0.15 60 / 0.35), transparent 60%);
+/* ---------- Recortes (chanfro) ---------- */
+
+@utility chamfer {
+  --cut: var(--ch);
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+}
+
+@utility chamfer-sm {
+  --cut: var(--ch-sm);
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+}
+
+@utility chamfer-lg {
+  --cut: var(--ch-lg);
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+}
+
+@utility chamfer-all {
+  --cut: var(--ch);
+  clip-path: polygon(
+    var(--cut) 0,
+    calc(100% - var(--cut)) 0,
+    100% var(--cut),
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    var(--cut) 100%,
+    0 calc(100% - var(--cut)),
+    0 var(--cut)
+  );
+}
+
+/* Sem recorte (para Panel chamfer="none"). */
+@utility chamfer-none {
+  --cut: 0px;
+  clip-path: none;
+}
+
+/* ---------- Painel ---------- */
+/* Fundo = cor da linha; o ::before (inset 1px, mesmo recorte) pinta o miolo e deixa 1px de moldura. */
+
+@utility panel {
+  --cut: var(--ch);
+  --panel-line: var(--border);
+  --panel-wash: transparent;
+  position: relative;
+  isolation: isolate;
+  background-color: var(--panel-line);
+  box-shadow: var(--shadow-panel-value);
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 1px;
+    z-index: -1;
+    pointer-events: none;
+    background-color: var(--card);
+    background-image: linear-gradient(var(--panel-wash), var(--panel-wash));
+    clip-path: polygon(
+      calc(var(--cut) - 0.41px) 0,
+      100% 0,
+      100% calc(100% - var(--cut) + 0.41px),
+      calc(100% - var(--cut) + 0.41px) 100%,
+      0 100%,
+      0 calc(var(--cut) - 0.41px)
+    );
+  }
+}
+
+@utility panel-gold {
+  --panel-line: var(--gold-deep);
+  --panel-wash: rgb(233 185 73 / 0.06);
+}
+
+@utility panel-radiant {
+  --panel-line: var(--radiant-deep);
+  --panel-wash: rgb(69 212 131 / 0.06);
+}
+
+@utility panel-dire {
+  --panel-line: var(--dire-deep);
+  --panel-wash: rgb(255 107 94 / 0.06);
+}
+
+/* Luz que segue o ponteiro (ligada via data-light="on", só ponteiro fino). */
+@utility pointer-light {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    background: radial-gradient(
+      320px circle at var(--mx, 50%) var(--my, 50%),
+      rgb(243 210 127 / 0.1),
+      transparent 70%
+    );
+  }
+  &[data-light="on"]::after {
+    opacity: 1;
+  }
+}
+
+@utility rule-gold {
+  height: 1px;
+  background-image: linear-gradient(90deg, transparent, var(--gold), transparent);
+}
+
+/* ---------- Tags de transmissão ---------- */
+
+@utility tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.2rem 0.85rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.75rem;
+  line-height: 1.1;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  color: var(--foreground);
+  background-color: var(--secondary);
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+
+@utility tag-gold {
+  color: var(--gold-foreground);
+  background-color: var(--gold);
+}
+
+@utility tag-radiant {
+  color: var(--radiant-foreground);
+  background-color: var(--radiant);
+}
+
+@utility tag-dire {
+  color: #fff;
+  background-color: var(--dire-strong);
+}
+
+@utility tag-neutral {
+  color: var(--foreground);
+  background-color: var(--secondary);
+}
+
+@utility tag-live {
+  color: #fff;
+  background-color: var(--dire-strong);
+  &::before {
+    content: "";
+    flex: none;
+    width: 0.4rem;
+    height: 0.4rem;
+    border-radius: 9999px;
+    background-color: currentColor;
+    animation: pulse-gold 1.6s ease-in-out infinite;
+  }
+}
+
+/* ---------- Tipografia ---------- */
+
+@utility label-caps {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.8125rem;
+  line-height: 1.1;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+@utility num {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 @utility text-glow {
-  text-shadow: 0 0 24px oklch(0.8 0.14 85 / 0.45), 0 2px 0 oklch(0 0 0 / 0.6);
+  text-shadow: 0 0 24px rgb(233 185 73 / 0.45), 0 2px 0 rgb(0 0 0 / 0.6);
+}
+
+@utility text-glow-radiant {
+  text-shadow: 0 0 24px rgb(69 212 131 / 0.45), 0 2px 0 rgb(0 0 0 / 0.6);
+}
+
+@utility text-glow-dire {
+  text-shadow: 0 0 24px rgb(255 107 94 / 0.45), 0 2px 0 rgb(0 0 0 / 0.6);
+}
+
+/* ---------- Fundos ---------- */
+
+@utility bg-lava {
+  background-image:
+    radial-gradient(ellipse at 50% -10%, rgb(233 185 73 / 0.12), transparent 55%),
+    linear-gradient(180deg, #121c2a 0%, #0a0f17 100%);
+}
+
+@utility bg-arena {
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgb(243 210 127 / 0.16), transparent 60%),
+    radial-gradient(ellipse at 15% 100%, rgb(69 212 131 / 0.08), transparent 50%),
+    radial-gradient(ellipse at 85% 100%, rgb(255 107 94 / 0.08), transparent 50%),
+    linear-gradient(180deg, #0f1722 0%, #0a0f17 100%);
+}
+
+@utility bg-team-radiant {
+  background-image: linear-gradient(135deg, var(--radiant-deep), rgb(14 59 37 / 0.2) 70%, transparent);
+}
+
+@utility bg-team-dire {
+  background-image: linear-gradient(225deg, var(--dire-deep), rgb(70 21 18 / 0.2) 70%, transparent);
+}
+
+/* ---------- Layout ---------- */
+
+@utility tap {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+@utility shell {
+  max-width: var(--container-7xl);
+  margin-inline: auto;
+  padding-inline: 1rem;
+  @media (min-width: 40rem) {
+    padding-inline: 1.5rem;
+  }
+  @media (min-width: 64rem) {
+    padding-inline: 2rem;
+  }
+}
+
+@utility pb-tabbar {
+  padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  @media (min-width: 48rem) {
+    padding-bottom: 0;
+  }
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* ---------- Keyframes ---------- */
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes ember-rise {
+  0% {
+    transform: translateY(0) scale(1);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(-120px) scale(0.4);
+    opacity: 0;
+  }
+}
+
+@keyframes pulse-gold {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.8);
+  }
+}
+
+/* Anel de contagem regressiva: stroke-dashoffset de 0 até o perímetro (--ring-len). */
+@keyframes ring-countdown {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: var(--ring-len, 283);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

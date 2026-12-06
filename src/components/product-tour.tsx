@@ -165,19 +165,19 @@ export function ProductTour({
       {rect ? (
         <>
           <div
-            className="fixed left-0 right-0 top-0 bg-black/80 backdrop-blur-[2px] pointer-events-auto"
+            className="fixed left-0 right-0 top-0 bg-background/90 pointer-events-auto"
             style={{ height: `${rect.y}px` }}
           />
           <div
-            className="fixed bottom-0 left-0 right-0 bg-black/80 backdrop-blur-[2px] pointer-events-auto"
+            className="fixed bottom-0 left-0 right-0 bg-background/90 pointer-events-auto"
             style={{ top: `${rect.y + rect.height}px` }}
           />
           <div
-            className="fixed left-0 bg-black/80 backdrop-blur-[2px] pointer-events-auto"
+            className="fixed left-0 bg-background/90 pointer-events-auto"
             style={{ top: `${rect.y}px`, width: `${rect.x}px`, height: `${rect.height}px` }}
           />
           <div
-            className="fixed right-0 bg-black/80 backdrop-blur-[2px] pointer-events-auto"
+            className="fixed right-0 bg-background/90 pointer-events-auto"
             style={{
               top: `${rect.y}px`,
               left: `${rect.x + rect.width}px`,
@@ -185,7 +185,7 @@ export function ProductTour({
             }}
           />
           <div
-            className="fixed rounded-lg ring-2 ring-gold shadow-[0_0_28px_rgba(229,184,66,0.45)] pointer-events-none transition-all duration-200"
+            className="fixed ring-2 ring-gold shadow-glow-gold pointer-events-none transition-all duration-200"
             style={{
               top: `${rect.y}px`,
               left: `${rect.x}px`,
@@ -200,15 +200,15 @@ export function ProductTour({
           </div>
         </>
       ) : (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-[2px] pointer-events-auto" />
+        <div className="fixed inset-0 bg-background/90 pointer-events-auto" />
       )}
 
       <div
         style={{ top: `${cardTop}px`, left: `${cardLeft}px`, width: `${cardWidth}px` }}
-        className="fixed z-50 rounded-xl border border-gold/50 bg-card p-5 text-card-foreground shadow-2xl pointer-events-auto"
+        className="panel panel-gold fixed z-50 p-5 text-card-foreground pointer-events-auto"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-xs font-bold text-gold">
+          <span className="tag tag-gold">
             <HelpCircle className="size-3.5" /> {currentStep.badge} · Passo {stepIndex + 1}/
             {TOUR_STEPS.length}
           </span>
@@ -216,18 +216,18 @@ export function ProductTour({
             type="button"
             onClick={onClose}
             aria-label="Fechar dúvida"
-            className="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+            className="tap chamfer-sm -mr-2 -mt-2 inline-flex cursor-pointer items-center justify-center text-muted-foreground hover:bg-secondary hover:text-foreground"
           >
             <X className="size-4" />
           </button>
         </div>
 
-        <h3 className="mt-3 font-display text-lg font-bold">{currentStep.title}</h3>
-        <p className="mt-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">
+        <h3 className="mt-3 font-display text-xl font-bold uppercase tracking-wide">{currentStep.title}</h3>
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
           {currentStep.description}
         </p>
 
-        <ul className="mt-3 space-y-1.5 rounded-lg border border-border bg-background/70 p-3 text-xs">
+        <ul className="chamfer-sm mt-3 space-y-1.5 bg-background p-3 text-xs">
           {currentStep.checklist.map((item) => (
             <li key={item} className="flex items-start gap-2">
               <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-radiant" />
@@ -236,18 +236,20 @@ export function ProductTour({
           ))}
         </ul>
 
-        <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
-          <div className="flex gap-1.5">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+          <div className="flex">
             {TOUR_STEPS.map((s, idx) => (
               <button
                 key={s.id}
                 type="button"
                 aria-label={`Passo ${idx + 1}`}
                 onClick={() => setStepIndex(idx)}
-                className={`h-2 rounded-full transition-all cursor-pointer ${
-                  idx === stepIndex ? "w-5 bg-gold" : "w-2 bg-secondary"
-                }`}
-              />
+                className="tap group inline-flex cursor-pointer items-center justify-center"
+              >
+                <span
+                  className={`block h-2 transition-all ${idx === stepIndex ? "w-5 bg-gold" : "w-2 bg-line-strong group-hover:bg-muted-foreground"}`}
+                />
+              </button>
             ))}
           </div>
           <div className="flex gap-2">
