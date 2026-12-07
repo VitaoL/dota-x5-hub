@@ -4,6 +4,7 @@ import { Download, Link2, Swords } from "lucide-react";
 import { PrintImport } from "@/components/import/PrintImport";
 import { Empty, HeroIcon, HeroName, MatchCard } from "@/components/bits";
 import { Panel, Reveal, SectionHeading, Tag } from "@/components/broadcast";
+import { ImportPrint } from "@/components/placar/ImportPrint";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useHeroes, useX5Mutation } from "@/lib/hooks";
@@ -28,6 +29,7 @@ export function Matches({ data, isAdmin }: { data: X5Data; isAdmin: boolean }) {
       />
 
       {isAdmin && <ImportMatch data={data} />}
+      {isAdmin && <ImportPrint data={data} />}
 
       {data.matches.length === 0 ? (
         <Empty
