@@ -46,6 +46,17 @@ Em "Partidas" (organizador), a aba **"Por print"** lê o placar de uma captura d
 
 Precisa de uma instalação única no Supabase (2 funções, 1 migration e as chaves): veja o **[SUPABASE-SETUP.md](SUPABASE-SETUP.md)**.
 
+### Importar por print com o Gemini (grátis, sem servidor)
+
+Alternativa que **não precisa do Supabase instalado**: em "Partidas" (organizador), o bloco do Gemini lê o print direto do navegador.
+
+1. Gere uma chave grátis em <https://aistudio.google.com/apikey> (conta Google).
+2. Cole a chave no campo do Gemini em "Partidas". Ela fica só no seu navegador (`localStorage`), nunca no repositório nem no `.env`; em outro aparelho, cole de novo.
+3. Envie o print da aba **SCOREBOARD** do fim da partida (modelo padrão `gemini-2.5-flash`).
+4. Confira nomes, heróis e números e salve. Esse print não mostra XPM nem dano: ficam em 0.
+
+Nunca cole a chave em chat, issue ou commit. Se vazar, revogue na mesma página e gere outra.
+
 ## Imagem nova de jogador
 
 1. Coloque o arquivo (`.png`, `.jpg` ou `.webp`) em `public/Img/`, de preferência no formato `apelido-heroi.png`.
