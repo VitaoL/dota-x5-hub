@@ -58,6 +58,8 @@ Alternativa que **não precisa do Supabase instalado**: em "Partidas" (organizad
 
 Nunca cole a chave em chat, issue ou commit. Se vazar, revogue na mesma página e gere outra.
 
+Detalhes (para onde vai a chamada, se paga, cotas, rodízio de modelos): **[GEMINI-PRINT.md](GEMINI-PRINT.md)**.
+
 ## Imagem nova de jogador
 
 1. Coloque o arquivo (`.png`, `.jpg` ou `.webp`) em `public/Img/`, de preferência no formato `apelido-heroi.png`.
