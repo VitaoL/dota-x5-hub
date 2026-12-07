@@ -4,9 +4,10 @@ import {
   conferirPlacar,
   heroIdByName,
   lerPlacar,
+  ligarJogadores,
+  MODELOS_GEMINI,
   montarPartida,
   parseDuration,
-  sugerirJogadores,
   type JogadorLido,
   type PlacarLido,
 } from "@/lib/placar";
@@ -46,23 +47,34 @@ describe("heroIdByName", () => {
   });
 });
 
-describe("sugerirJogadores", () => {
+describe("ligarJogadores", () => {
   const players = [p("a", "Aquino"), p("b", "Duda"), p("c", "Jao Geraldo")];
+  const ids = (out: ReturnType<typeof ligarJogadores>) => out.map((m) => m.playerId);
 
-  it("liga por nome, ignorando a tag do clã e a caixa", () => {
-    const out = sugerirJogadores([lido("radiant", "aquino [Oni]", 0, 0, 0), lido("dire", "DUDA", 0, 0, 0)], players);
-    expect(out).toEqual(["a", "b"]);
+  it("liga pelo apelido do site, ignorando a tag do clã e a caixa (mas só como 'parecido')", () => {
+    const out = ligarJogadores([lido("radiant", "aquino [Oni]", 0, 0, 0), lido("dire", "DUDA", 0, 0, 0)], players);
+    expect(ids(out)).toEqual(["a", "b"]);
+    expect(out.map((m) => m.level)).toEqual(["fuzzy", "fuzzy"]);
+  });
+  it("liga pelo nome atual da Steam como nome exato", () => {
+    const out = ligarJogadores([lido("dire", "xX_Peluchin_Xx", 0, 0, 0)], players, [
+      { playerId: "c", alias: "xX_Peluchin_Xx", source: "steam_current" },
+    ]);
+    expect(out[0]).toMatchObject({ playerId: "c", level: "exact" });
+  });
+  it("liga por nome confirmado antes, mesmo sem parecer com o apelido", () => {
+    const out = ligarJogadores([lido("radiant", "Mago Supremo", 0, 0, 0)], players, [
+      { playerId: "b", alias: "Mago Supremo", source: "confirmed" },
+    ]);
+    expect(out[0]).toMatchObject({ playerId: "b", level: "exact" });
   });
   it("não repete o mesmo jogador em duas linhas", () => {
-    const out = sugerirJogadores([lido("radiant", "Duda", 0, 0, 0), lido("dire", "Duda", 0, 0, 0)], players);
-    expect(out).toEqual(["b", ""]);
+    const out = ligarJogadores([lido("radiant", "Duda", 0, 0, 0), lido("dire", "Duda", 0, 0, 0)], players);
+    expect(ids(out).filter((x) => x === "b")).toHaveLength(1);
+    expect(ids(out)).toContain(null);
   });
-  it("deixa vazio quem não é da galera", () => {
-    expect(sugerirJogadores([lido("dire", "Loucura", 0, 0, 0)], players)).toEqual([""]);
-  });
-  it("não liga por nome curto demais", () => {
-    expect(sugerirJogadores([lido("dire", "Du", 0, 0, 0)], [p("x", "Du")])).toEqual(["x"]);
-    expect(sugerirJogadores([lido("dire", "Dudaaa", 0, 0, 0)], [p("x", "Du")])).toEqual([""]);
+  it("deixa sem par quem não é da galera", () => {
+    expect(ligarJogadores([lido("dire", "Loucura", 0, 0, 0)], players)[0]).toMatchObject({ playerId: null, level: "none" });
   });
 });
 
@@ -130,21 +142,29 @@ describe("lerPlacar", () => {
     players: [{ team: "radiant", nickname: " Peluchin ", heroName: "Underlord", kills: "5", deaths: 14, assists: 10, netWorth: 11576, gpm: 357 }],
   };
 
+  const erro = (status: number, message = "") =>
+    ({ ok: false, status, json: async () => ({ error: { message } }) }) as Response;
+  const cheio = () => erro(503, "This model is currently experiencing high demand.");
+  const modeloDe = (call: unknown[]) => String(call[0]).match(/models\/([^:]+):/)?.[1];
+  const rapido = { esperaMs: 0 };
+
   it("manda a chave no cabeçalho, pede JSON e limpa os dados lidos", async () => {
     const fetchMock = vi.fn(async () => geminiOk(JSON.stringify(placar)));
     vi.stubGlobal("fetch", fetchMock);
-    const out = await lerPlacar(image, "  minha-chave  ", "gemini-2.5-flash");
+    const out = await lerPlacar(image, "  minha-chave  ", rapido);
 
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toContain("/models/gemini-2.5-flash:generateContent");
+    expect(url).toContain(`/models/${MODELOS_GEMINI[0]}:generateContent`);
     expect(url).not.toContain("minha-chave");
     expect((init.headers as Record<string, string>)["x-goog-api-key"]).toBe("minha-chave");
     const sent = JSON.parse(String(init.body));
     expect(sent.generationConfig.responseMimeType).toBe("application/json");
+    expect(sent.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "low" });
     expect(sent.contents[0].parts[1].inline_data.mime_type).toBe("image/png");
 
-    expect(out.players[0]).toMatchObject({ nickname: "Peluchin", kills: 5, deaths: 14 });
-    expect(out.winner).toBe("dire");
+    expect(out.modelo).toBe(MODELOS_GEMINI[0]);
+    expect(out.placar.players[0]).toMatchObject({ nickname: "Peluchin", kills: 5, deaths: 14 });
+    expect(out.placar.winner).toBe("dire");
   });
 
   it("exige a chave antes de chamar o Gemini", async () => {
@@ -154,17 +174,72 @@ describe("lerPlacar", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("traduz o limite grátis e a chave recusada", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 429, json: async () => ({ error: { message: "quota" } }) }) as Response));
-    await expect(lerPlacar(image, "k")).rejects.toThrow(/limite grátis/);
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 403, json: async () => ({}) }) as Response));
-    await expect(lerPlacar(image, "k")).rejects.toThrow(/recusou a chave/);
+  it("com high demand passa pro modelo de baixo, na ordem", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(cheio()).mockResolvedValueOnce(erro(429, "quota")).mockResolvedValue(geminiOk(JSON.stringify(placar)));
+    vi.stubGlobal("fetch", fetchMock);
+    const tentativas: number[] = [];
+    const out = await lerPlacar(image, "k", { ...rapido, onTentativa: (t) => tentativas.push(t.numero) });
+    expect(fetchMock.mock.calls.map(modeloDe)).toEqual([...MODELOS_GEMINI]);
+    expect(out.modelo).toBe(MODELOS_GEMINI[2]);
+    expect(tentativas).toEqual([1, 2, 3]);
   });
 
-  it("falha com mensagem clara quando a resposta não é um placar", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => geminiOk("não sei")));
-    await expect(lerPlacar(image, "k")).rejects.toThrow(/não deu para entender/);
+  it("depois do último modelo recomeça o ciclo, até 3 voltas", async () => {
+    const fetchMock = vi.fn(async () => cheio());
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(lerPlacar(image, "k", rapido)).rejects.toThrow(/muita procura/);
+    expect(fetchMock).toHaveBeenCalledTimes(MODELOS_GEMINI.length * 3);
+    expect(fetchMock.mock.calls.slice(3, 6).map(modeloDe)).toEqual([...MODELOS_GEMINI]);
+  });
+
+  it("acerta na segunda volta", async () => {
+    const fetchMock = vi.fn();
+    for (let i = 0; i < MODELOS_GEMINI.length; i++) fetchMock.mockResolvedValueOnce(cheio());
+    fetchMock.mockResolvedValue(geminiOk(JSON.stringify(placar)));
+    vi.stubGlobal("fetch", fetchMock);
+    const out = await lerPlacar(image, "k", rapido);
+    expect(fetchMock).toHaveBeenCalledTimes(MODELOS_GEMINI.length + 1);
+    expect(out.modelo).toBe(MODELOS_GEMINI[0]);
+  });
+
+  it("chave recusada para na hora, sem tentar os outros", async () => {
+    const fetchMock = vi.fn(async () => erro(403));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(lerPlacar(image, "k", rapido)).rejects.toThrow(/recusou a chave/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.stubGlobal("fetch", vi.fn(async () => erro(400, "API key not valid")));
+    await expect(lerPlacar(image, "k", rapido)).rejects.toThrow(/Chave do Gemini inválida/);
+  });
+
+  it("modelo que recusa a saída estruturada tenta de novo só com o prompt, e aceita JSON com ```", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(erro(400, "JSON mode is not enabled for this model"))
+      .mockResolvedValue(geminiOk("```json\n" + JSON.stringify(placar) + "\n```"));
+    vi.stubGlobal("fetch", fetchMock);
+    const out = await lerPlacar(image, "k", rapido);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.map(modeloDe)).toEqual([MODELOS_GEMINI[0], MODELOS_GEMINI[0]]);
+    const segunda = JSON.parse(String((fetchMock.mock.calls[1] as [string, RequestInit])[1].body));
+    expect(segunda.generationConfig.responseSchema).toBeUndefined();
+    expect(segunda.generationConfig.thinkingConfig).toBeUndefined();
+    expect(out.placar.players).toHaveLength(1);
+  });
+
+  it("ignora a parte de raciocínio do modelo", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: "pensando {x}", thought: true }, { text: JSON.stringify(placar) }] } }] }) }) as Response),
+    );
+    expect((await lerPlacar(image, "k", rapido)).placar.radiantScore).toBe(35);
+  });
+
+  it("quando nenhum modelo acha placar, não repete o ciclo à toa", async () => {
+    const fetchMock = vi.fn(async () => geminiOk("não sei"));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(lerPlacar(image, "k", rapido)).rejects.toThrow(/não deu para entender/);
+    expect(fetchMock).toHaveBeenCalledTimes(MODELOS_GEMINI.length);
     vi.stubGlobal("fetch", vi.fn(async () => geminiOk(JSON.stringify({ radiantScore: 1, direScore: 2, players: [] }))));
-    await expect(lerPlacar(image, "k")).rejects.toThrow(/não achou um placar/);
+    await expect(lerPlacar(image, "k", rapido)).rejects.toThrow(/não achou um placar/);
   });
 });

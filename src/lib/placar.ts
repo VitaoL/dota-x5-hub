@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { HeroInfo } from "@/lib/opendota";
+import { matchNicknames, type NickMatch, type PlayerAlias } from "@/lib/scoreboard/nickmatch";
 import type { MatchInput, MatchStatInput, Player } from "@/lib/store";
 
 /**
@@ -7,7 +8,14 @@ import type { MatchInput, MatchStatInput, Player } from "@/lib/store";
  * Só o placar aparece no print: XPM e dano ficam em 0 (a tela não mostra) — o resto vem da imagem.
  */
 
-export const GEMINI_MODEL_PADRAO = "gemini-2.5-flash";
+/**
+ * Modelos de saída de texto com cota grátis, tentados em ordem: Gemini 3.5 Flash Lite (mais cota:
+ * 15/min, 500/dia), Gemini 3 Flash e Gemini 4 Hydrogen (5/min, 20/dia cada). Se um responde
+ * "high demand" (ou limite, ou erro do lado do Google), passa pro de baixo; depois do último volta
+ * pro primeiro, até VOLTAS ciclos.
+ */
+export const MODELOS_GEMINI = ["gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-4-hydrogen"] as const;
+export const VOLTAS = 3;
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 
 // ---------------------------------------------------------------- Formato lido do print
@@ -47,7 +55,9 @@ Read every player row and return JSON only.
 - gpm: the GPM column.
 - radiantScore / direScore: the SCORE number next to each team name.
 - winner: "radiant" or "dire" from the WINNER badge, or null if there is none.
-Order: the 5 Radiant players first, then the 5 Dire players. Use 0 for a number you cannot read. Never invent a player.`;
+Order: the 5 Radiant players first, then the 5 Dire players. Use 0 for a number you cannot read. Never invent a player.
+Answer with ONLY this JSON object, no markdown and no comments:
+{"radiantScore":0,"direScore":0,"winner":"radiant","players":[{"team":"radiant","nickname":"","heroName":"","kills":0,"deaths":0,"assists":0,"netWorth":0,"gpm":0}]}`;
 
 const RESPONSE_SCHEMA = {
   type: "OBJECT",
@@ -88,47 +98,155 @@ function fileToBase64(file: Blob): Promise<string> {
   });
 }
 
-/** Mensagem útil para os erros mais comuns da API (chave errada, limite grátis, imagem recusada). */
-function erroGemini(status: number, message: string | undefined): Error {
-  if (status === 400 && /api key/i.test(message ?? "")) return new Error("Chave do Gemini inválida. Confira se copiou inteira.");
-  if (status === 401 || status === 403) return new Error("O Gemini recusou a chave. Gere outra em aistudio.google.com/apikey.");
-  if (status === 404) return new Error("Esse modelo do Gemini não existe (ou saiu do plano grátis). Troque o nome do modelo.");
-  if (status === 429) return new Error("Acabou o limite grátis do Gemini por agora. Espere um pouco e tente de novo.");
-  return new Error(`O Gemini respondeu ${status}${message ? `: ${message}` : "."}`);
+/**
+ * Erro de uma tentativa. `tipo` decide o que o rodízio faz:
+ * - "chave": para tudo (chave errada não melhora trocando de modelo);
+ * - "cheio": high demand, limite, erro do Google ou rede: tenta o modelo de baixo;
+ * - "leitura": o modelo respondeu mas não deu um placar: tenta o de baixo, sem repetir o ciclo à toa.
+ */
+export class ErroGemini extends Error {
+  constructor(
+    message: string,
+    readonly tipo: "chave" | "cheio" | "leitura",
+  ) {
+    super(message);
+    this.name = "ErroGemini";
+  }
 }
 
-export async function lerPlacar(image: Blob, apiKey: string, model = GEMINI_MODEL_PADRAO): Promise<PlacarLido> {
-  const key = apiKey.trim();
-  if (!key) throw new Error("Cole a chave do Gemini antes de ler o print.");
-  const data = await fileToBase64(image);
+const MSG_CHEIO = "O Gemini está com muita procura agora (high demand). Espere uns minutos e tente de novo.";
 
-  const res = await fetch(`${GEMINI_BASE}/${encodeURIComponent(model.trim() || GEMINI_MODEL_PADRAO)}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: PROMPT }, { inline_data: { mime_type: image.type || "image/png", data } }] }],
-      generationConfig: { temperature: 0, responseMimeType: "application/json", responseSchema: RESPONSE_SCHEMA },
-    }),
-  });
+/** Mensagem útil para os erros mais comuns da API (chave errada, limite grátis, servidor cheio). */
+function erroGemini(status: number, message: string | undefined): ErroGemini {
+  if (status === 400 && /api key/i.test(message ?? "")) return new ErroGemini("Chave do Gemini inválida. Confira se copiou inteira.", "chave");
+  if (status === 401 || status === 403) return new ErroGemini("O Gemini recusou a chave. Gere outra em aistudio.google.com/apikey.", "chave");
+  if (status === 429) return new ErroGemini("Acabou o limite grátis do Gemini por agora. Espere um pouco e tente de novo.", "cheio");
+  if (status >= 500) return new ErroGemini(MSG_CHEIO, "cheio");
+  // 404 (modelo saiu do ar) ou 400 (modelo não aceita algum campo): o de baixo pode funcionar.
+  return new ErroGemini(`O Gemini respondeu ${status}${message ? `: ${message}` : "."}`, "cheio");
+}
+
+/** Tira o JSON de uma resposta que pode vir com ```json ... ``` ou texto em volta (modelo sem saída estruturada). */
+function extrairJson(text: string): unknown {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) throw new Error("sem json");
+  return JSON.parse(text.slice(start, end + 1));
+}
+
+/**
+ * Uma tentativa com um modelo só. Pede saída estruturada (JSON no formato do placar) e raciocínio
+ * LOW (ler um placar é simples; o padrão HIGH só deixa lento e gasta cota). Se o modelo recusa
+ * algum desses campos (400), tenta o mesmo modelo de novo só com o formato descrito no prompt.
+ */
+export async function lerPlacarComModelo(
+  data: string,
+  mimeType: string,
+  key: string,
+  model: string,
+  estruturado = true,
+): Promise<PlacarLido> {
+  let res: Response;
+  try {
+    res = await fetch(`${GEMINI_BASE}/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: PROMPT }, { inline_data: { mime_type: mimeType, data } }] }],
+        generationConfig: estruturado
+          ? {
+              temperature: 0,
+              thinkingConfig: { thinkingLevel: "low" },
+              responseMimeType: "application/json",
+              responseSchema: RESPONSE_SCHEMA,
+            }
+          : { temperature: 0 },
+      }),
+    });
+  } catch {
+    throw new ErroGemini("Sem conexão com o Gemini. Confere a internet e tenta de novo.", "cheio");
+  }
 
   const body = (await res.json().catch(() => ({}))) as {
     error?: { message?: string };
-    candidates?: { content?: { parts?: { text?: string }[] } }[];
+    candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
   };
-  if (!res.ok) throw erroGemini(res.status, body.error?.message);
+  if (!res.ok) {
+    const erro = erroGemini(res.status, body.error?.message);
+    if (res.status === 400 && estruturado && erro.tipo !== "chave") return lerPlacarComModelo(data, mimeType, key, model, false);
+    throw erro;
+  }
 
-  const text = body.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
-  if (!text) throw new Error("O Gemini não devolveu nada para esse print. Tente cortar só o placar e enviar de novo.");
+  const text =
+    body.candidates?.[0]?.content?.parts
+      ?.filter((p) => !p.thought)
+      .map((p) => p.text ?? "")
+      .join("") ?? "";
+  if (!text) throw new ErroGemini("O Gemini não devolveu nada para esse print. Tente cortar só o placar e enviar de novo.", "leitura");
 
   let json: unknown;
   try {
-    json = JSON.parse(text);
+    json = extrairJson(text);
   } catch {
-    throw new Error("O Gemini devolveu uma resposta que não deu para entender. Tente de novo.");
+    throw new ErroGemini("O Gemini devolveu uma resposta que não deu para entender. Tente de novo.", "leitura");
   }
   const parsed = placarLidoSchema.safeParse(json);
-  if (!parsed.success) throw new Error("O Gemini não achou um placar nesse print. Envie o print da aba SCOREBOARD.");
+  if (!parsed.success) throw new ErroGemini("O Gemini não achou um placar nesse print. Envie o print da aba SCOREBOARD.", "leitura");
   return parsed.data;
+}
+
+export interface Tentativa {
+  modelo: string;
+  /** 1, 2, 3… contando todas as chamadas. */
+  numero: number;
+  total: number;
+}
+
+export interface OpcoesLeitura {
+  modelos?: readonly string[];
+  voltas?: number;
+  /** Espera entre um ciclo e outro (ms), multiplicada pelo número do ciclo. */
+  esperaMs?: number;
+  onTentativa?: (t: Tentativa) => void;
+}
+
+const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Lê o print tentando os modelos em rodízio: se um está cheio, vai pro de baixo; depois do último,
+ * recomeça (até `voltas` ciclos). Chave errada para na hora. Se num ciclo inteiro nenhum modelo
+ * estava cheio (todos responderam e nenhum achou placar), não adianta repetir.
+ */
+export async function lerPlacar(
+  image: Blob,
+  apiKey: string,
+  { modelos = MODELOS_GEMINI, voltas = VOLTAS, esperaMs = 2000, onTentativa }: OpcoesLeitura = {},
+): Promise<{ placar: PlacarLido; modelo: string }> {
+  const key = apiKey.trim();
+  if (!key) throw new Error("Cole a chave do Gemini antes de ler o print.");
+  const data = await fileToBase64(image);
+  const mimeType = image.type || "image/png";
+
+  const total = modelos.length * voltas;
+  let numero = 0;
+  let ultimo: Error = new ErroGemini(MSG_CHEIO, "cheio");
+  for (let volta = 0; volta < voltas; volta++) {
+    if (volta > 0 && esperaMs > 0) await dormir(esperaMs * volta);
+    let algumCheio = false;
+    for (const modelo of modelos) {
+      onTentativa?.({ modelo, numero: ++numero, total });
+      try {
+        return { placar: await lerPlacarComModelo(data, mimeType, key, modelo), modelo };
+      } catch (err) {
+        if (!(err instanceof ErroGemini)) throw err;
+        if (err.tipo === "chave") throw err;
+        if (err.tipo === "cheio") algumCheio = true;
+        ultimo = err;
+      }
+    }
+    if (!algumCheio) break;
+  }
+  throw ultimo;
 }
 
 // ---------------------------------------------------------------- Heróis, jogadores, duração
@@ -152,23 +270,16 @@ export function heroIdByName(heroes: Record<number, HeroInfo> | undefined, name:
   );
 }
 
-/** Sugere o jogador cadastrado para cada nome do print (igual, ou um contido no outro). "" = escolher à mão. */
-export function sugerirJogadores(lidos: JogadorLido[], players: Player[]): string[] {
-  const used = new Set<string>();
-  return lidos.map((l) => {
-    // tira "[tag]" do clã antes de comparar
-    const n = norm(l.nickname.replace(/\[[^\]]*\]/g, ""));
-    if (n.length < 2) return "";
-    const hit =
-      players.find((p) => !used.has(p.id) && norm(p.nickname) === n) ??
-      players.find((p) => {
-        const pn = norm(p.nickname);
-        return !used.has(p.id) && pn.length >= 3 && (n.includes(pn) || pn.includes(n));
-      });
-    if (!hit) return "";
-    used.add(hit.id);
-    return hit.id;
-  });
+/**
+ * Liga cada nome do print a um jogador cadastrado com o casamento de nomes de `scoreboard/nickmatch`
+ * (nome da Steam, nomes já confirmados e apelido do site; ninguém é usado duas vezes).
+ */
+export function ligarJogadores(lidos: JogadorLido[], players: Player[], aliases: PlayerAlias[] = []): NickMatch[] {
+  return matchNicknames(
+    lidos.map((l) => ({ name: l.nickname })),
+    players.map((p) => ({ id: p.id, nickname: p.nickname })),
+    aliases,
+  );
 }
 
 /** "35:39" ou "1:05:10" → segundos. Vazio ou inválido → null. */

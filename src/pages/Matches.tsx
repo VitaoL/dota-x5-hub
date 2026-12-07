@@ -83,6 +83,12 @@ export function Matches({ data, isAdmin }: { data: X5Data; isAdmin: boolean }) {
   );
 }
 
+/**
+ * Aba "Por print" do Claude (Edge Functions no Supabase). Escondida até o servidor ser instalado
+ * (SUPABASE-SETUP.md); enquanto isso, o print entra pelo Gemini (`ImportPrint`). true = mostra de novo.
+ */
+const PRINT_COM_SERVIDOR = false;
+
 function ImportMatch({ data }: { data: X5Data }) {
   const [mode, setMode] = useState<"id" | "print">("id");
   return (
@@ -93,23 +99,25 @@ function ImportMatch({ data }: { data: X5Data }) {
           <Download aria-hidden className="size-5 text-gold" /> Subir partida
         </h2>
       </div>
-      <div role="group" aria-label="Como importar" className="flex max-w-md gap-2">
-        {([["id", "Por Match ID"], ["print", "Por print"]] as const).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={mode === key}
-            onClick={() => setMode(key)}
-            className={cn(
-              "chamfer-sm min-h-11 flex-1 border px-3 text-sm font-semibold uppercase tracking-wide",
-              mode === key ? "border-gold bg-gold text-gold-foreground" : "border-line-strong hover:border-gold",
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {mode === "id" ? <ImportById data={data} /> : <PrintImport data={data} />}
+      {PRINT_COM_SERVIDOR && (
+        <div role="group" aria-label="Como importar" className="flex max-w-md gap-2">
+          {([["id", "Por Match ID"], ["print", "Por print"]] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={mode === key}
+              onClick={() => setMode(key)}
+              className={cn(
+                "chamfer-sm min-h-11 flex-1 border px-3 text-sm font-semibold uppercase tracking-wide",
+                mode === key ? "border-gold bg-gold text-gold-foreground" : "border-line-strong hover:border-gold",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {mode === "print" && PRINT_COM_SERVIDOR ? <PrintImport data={data} /> : <ImportById data={data} />}
     </Panel>
   );
 }

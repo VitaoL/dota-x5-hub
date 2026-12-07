@@ -52,8 +52,9 @@ Alternativa que **não precisa do Supabase instalado**: em "Partidas" (organizad
 
 1. Gere uma chave grátis em <https://aistudio.google.com/apikey> (conta Google).
 2. Cole a chave no campo do Gemini em "Partidas". Ela fica só no seu navegador (`localStorage`), nunca no repositório nem no `.env`; em outro aparelho, cole de novo.
-3. Envie o print da aba **SCOREBOARD** do fim da partida (modelo padrão `gemini-2.5-flash`).
-4. Confira nomes, heróis e números e salve. Esse print não mostra XPM nem dano: ficam em 0.
+3. Envie o print da aba **SCOREBOARD** do fim da partida. A leitura tenta **Gemini 3.5 Flash Lite → Gemini 3 Flash → Gemini 4 Hydrogen**: se um responde "high demand" (ou estourou a cota), passa pro de baixo, e repete esse ciclo até 3 vezes. A lista fica em `MODELOS_GEMINI` (`src/lib/placar.ts`).
+4. Os nomes do print são ligados aos jogadores pelo **nome atual na Steam** (via OpenDota, de quem tem ID do Dota no cadastro), pelos **nomes que você já confirmou** em importações anteriores e pelo apelido do site. Cada linha mostra se foi "Nome exato" ou "Parecido — confira".
+5. Confira nomes, heróis e números e salve. Esse print não mostra XPM nem dano: ficam em 0. Ao salvar, o nome lido de cada jogador vira "nome confirmado" e na próxima liga sozinho (fica neste navegador; com a migration do print no Supabase, vai também pro banco).
 
 Nunca cole a chave em chat, issue ou commit. Se vazar, revogue na mesma página e gere outra.
 
