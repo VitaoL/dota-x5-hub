@@ -212,4 +212,26 @@ describe("importar por Match ID (sem regressão)", () => {
     await screen.findByText(/ligados pelo ID do Dota/);
     expect(fetchMatch).toHaveBeenCalledWith("8012345678");
   });
+
+  it("quem já foi escolhido num slot some da lista dos outros", async () => {
+    const mp = (slot: number, personaName: string) => ({
+      slot, team: slot < 128 ? "radiant" : "dire", accountId: null, personaName, heroId: 1,
+      kills: 1, deaths: 1, assists: 1, gpm: 1, xpm: 1, heroDamage: 1, towerDamage: 1, netWorth: 1,
+    });
+    fetchMatch.mockResolvedValue({
+      matchId: 8012345678, playedAt: "2026-12-01", durationSec: 2000, winner: "dire", radiantScore: 10, direScore: 30,
+      players: [mp(0, "Fulano"), mp(128, "Ciclano")],
+    });
+    render(<Matches data={dataWith()} isAdmin />);
+    fireEvent.change(screen.getByLabelText("Match ID ou link da OpenDota"), { target: { value: "8012345678" } });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+    await screen.findByText(/ligados pelo ID do Dota/);
+
+    const opcoes = (el: HTMLElement) => Array.from((el as HTMLSelectElement).options).map((o) => o.textContent);
+    const [primeiro, segundo] = screen.getAllByRole("combobox");
+    expect(opcoes(segundo)).toContain("Zeusinho");
+    fireEvent.change(primeiro, { target: { value: "p1" } });
+    expect(opcoes(screen.getAllByRole("combobox")[1])).not.toContain("Zeusinho");
+    expect(opcoes(screen.getAllByRole("combobox")[0])).toContain("Zeusinho");
+  });
 });
