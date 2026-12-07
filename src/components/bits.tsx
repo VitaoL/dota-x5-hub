@@ -199,16 +199,24 @@ export function MatchCard({
       <div className="flex flex-wrap items-center gap-2 px-4 pb-2 pl-5 pt-3">
         <Tag tone="neutral">{fmtDate(match.playedAt)}</Tag>
         <Tag tone="neutral">{formatDuration(match.durationSec)}</Tag>
-        <a
-          href={`https://www.opendota.com/matches/${match.externalMatchId}`}
-          target="_blank"
-          rel="noreferrer"
-          aria-label={`Partida ${match.externalMatchId} na OpenDota (abre em outra aba)`}
-          className="tap ml-auto inline-flex min-w-0 items-center justify-end gap-1 text-xs text-muted-foreground hover:text-gold"
-        >
-          <span className="truncate">#{match.externalMatchId}</span>
-          <ExternalLink aria-hidden className="size-3 shrink-0" />
-        </a>
+        {match.externalMatchId && match.source !== "print" ? (
+          <a
+            href={`https://www.opendota.com/matches/${match.externalMatchId}`}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={`Partida ${match.externalMatchId} na OpenDota (abre em outra aba)`}
+            className="tap ml-auto inline-flex min-w-0 items-center justify-end gap-1 text-xs text-muted-foreground hover:text-gold"
+          >
+            <span className="truncate">#{match.externalMatchId}</span>
+            <ExternalLink aria-hidden className="size-3 shrink-0" />
+          </a>
+        ) : match.externalMatchId ? (
+          <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">#{match.externalMatchId}</span>
+        ) : match.source === "print" ? (
+          <Tag tone="neutral" className="ml-auto">
+            Importada por print
+          </Tag>
+        ) : null}
       </div>
 
       <a

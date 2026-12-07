@@ -36,6 +36,16 @@ npm run build:demo   # build de produção em modo demo
 - **Jogar** (`#/jogar`): aceita a partida, copia o convite do lobby no Challengermode e abre o lobby.
 - **Montar times** (`#/times`): marque quem vai jogar hoje (4 a 10, em número par) e o site sorteia dois times equilibrados, com opção de sortear de novo e copiar pro WhatsApp. O equilíbrio usa a **Força** de cada jogador, de 0 a 100: **70% vitórias, 30% KDA; quem jogou pouco fica perto de 50**. Sem nenhuma partida cadastrada todo mundo é 50, então o sorteio é puro.
 
+## Importar por print
+
+Em "Partidas" (organizador), a aba **"Por print"** lê o placar de uma captura de tela do Dota e monta a partida, sem precisar do Match ID. Funciona só com o Supabase; no modo local e no demo use o Match ID.
+
+- **Mande dois prints** pra vir tudo: a aba **SCOREBOARD** e a mesma tela **rolada pra direita** (XPM, dano em heróis, dano em torre e cura ficam do lado de fora da primeira). Dá pra enviar até 3 imagens, também do celular; cole com Ctrl+V ou arraste.
+- **A revisão é obrigatória.** O que a leitura não tem certeza fica marcado; valor ilegível fica vazio (nunca vira 0). Só salva com vencedor, placar, duração e herói + todos os números de cada jogador ligado.
+- Os nomes do print são ligados aos jogadores cadastrados pelo **nome atual e pelos nomes antigos na Steam** e pelos **nomes que você já confirmou** em outras importações. Nome "parecido" pede confirmação.
+
+Precisa de uma instalação única no Supabase (2 funções, 1 migration e as chaves): veja o **[SUPABASE-SETUP.md](SUPABASE-SETUP.md)**.
+
 ## Imagem nova de jogador
 
 1. Coloque o arquivo (`.png`, `.jpg` ou `.webp`) em `public/Img/`, de preferência no formato `apelido-heroi.png`.
@@ -47,7 +57,8 @@ O nome da temporada fica em `src/config.ts`.
 
 1. Copie `.env.example` para `.env` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`.
 2. Rode o SQL de `supabase/migrations/20261202000001_init_x5_opendota.sql` no seu projeto.
-3. Em "Entrar", crie a conta do organizador. Só a primeira conta é aceita; depois disso o cadastro fecha. No site publicado essa conta já existe: peça o login da galera pra quem organiza.
+3. Pra "Importar por print", rode também a migration `20261206000001_print_import.sql` e publique as Edge Functions (SUPABASE-SETUP.md).
+4. Em "Entrar", crie a conta do organizador. Só a primeira conta é aceita; depois disso o cadastro fecha. No site publicado essa conta já existe: peça o login da galera pra quem organiza.
 
 ## MCP `x5-opendota`
 

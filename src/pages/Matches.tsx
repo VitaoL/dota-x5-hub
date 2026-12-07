@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Download, Link2, Swords } from "lucide-react";
+import { PrintImport } from "@/components/import/PrintImport";
 import { Empty, HeroIcon, HeroName, MatchCard } from "@/components/bits";
 import { Panel, Reveal, SectionHeading, Tag } from "@/components/broadcast";
 import { Button } from "@/components/ui/button";
@@ -81,6 +82,37 @@ export function Matches({ data, isAdmin }: { data: X5Data; isAdmin: boolean }) {
 }
 
 function ImportMatch({ data }: { data: X5Data }) {
+  const [mode, setMode] = useState<"id" | "print">("id");
+  return (
+    <Panel as="section" tone="gold" edge="gold" className="space-y-4 p-5 pl-6">
+      <div>
+        <p className="label-caps text-gold">Mesa de importação</p>
+        <h2 className="flex items-center gap-2 font-display text-2xl font-bold uppercase tracking-wide">
+          <Download aria-hidden className="size-5 text-gold" /> Subir partida
+        </h2>
+      </div>
+      <div role="group" aria-label="Como importar" className="flex max-w-md gap-2">
+        {([["id", "Por Match ID"], ["print", "Por print"]] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={mode === key}
+            onClick={() => setMode(key)}
+            className={cn(
+              "chamfer-sm min-h-11 flex-1 border px-3 text-sm font-semibold uppercase tracking-wide",
+              mode === key ? "border-gold bg-gold text-gold-foreground" : "border-line-strong hover:border-gold",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {mode === "id" ? <ImportById data={data} /> : <PrintImport data={data} />}
+    </Panel>
+  );
+}
+
+function ImportById({ data }: { data: X5Data }) {
   const heroesQuery = useHeroes();
   const heroes = heroesQuery.data;
   const [input, setInput] = useState("");
@@ -158,17 +190,11 @@ function ImportMatch({ data }: { data: X5Data }) {
   const linkedCount = Object.values(links).filter(Boolean).length;
 
   return (
-    <Panel as="section" tone="gold" edge="gold" className="space-y-4 p-5 pl-6">
-      <div>
-        <p className="label-caps text-gold">Mesa de importação</p>
-        <h2 className="flex items-center gap-2 font-display text-2xl font-bold uppercase tracking-wide">
-          <Download aria-hidden className="size-5 text-gold" /> Subir partida
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Cole o <b>Match ID</b> do X5 (no Dota: Perfil → Partidas recentes → abrir a partida → copiar ID). Dá pra colar o link
-          da OpenDota também.
-        </p>
-      </div>
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        Cole o <b>Match ID</b> do X5 (no Dota: Perfil → Partidas recentes → abrir a partida → copiar ID). Dá pra colar o link
+        da OpenDota também.
+      </p>
 
       <form onSubmit={lookup} className="flex max-w-lg gap-2">
         <Input id="match-id-input" aria-label="Match ID ou link da OpenDota" value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ex.: 8012345678" inputMode="numeric" />
@@ -249,6 +275,6 @@ function ImportMatch({ data }: { data: X5Data }) {
           </div>
         </div>
       )}
-    </Panel>
+    </div>
   );
 }

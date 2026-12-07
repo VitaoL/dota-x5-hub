@@ -62,6 +62,7 @@ src/
     match/              AwardCard, TeamColumn, format.ts (páginas de partida)
     profile/            ProfileHero, Attributes, OpenDotaPanel, Relations, RosterCard, PlayerForm, PlayerPortrait
     teams/              PlayerPick, TeamColumn (Montar times)
+    import/             "Por print": PrintImport (fluxo), ImageDrop, ReviewTable, PlayerSlotSelect, ConfidenceBadge
     bits.tsx            peças pequenas: foto do jogador, ícone de herói, card de partida
     zoeira.tsx          ficha da zoeira e top 3 da página inicial
     zoeira-chart.tsx    gráfico de partidas por dia (recharts, carregado sob demanda)
@@ -83,11 +84,15 @@ src/
     demo.ts             gerador dos dados de demonstração
     rng.ts              números aleatórios com semente (mulberry32, hashSeed)
     fx.ts               hooks de efeito: movimento reduzido, ponteiro, aba visível, "na tela"
+    scoreboard/         importar por print (sem tela): api, image, nickmatch, review, heroes, types
   test/                 testes
 public/Img/           fotos dos jogadores
 public/recortes/      recortes (PNG transparente) dos jogadores
 public/fundos-herois/ artes de fundo dos heróis
 supabase/migrations/  SQL que cria o banco
+supabase/config.toml  config da CLI (verify_jwt = false nas duas funções)
+supabase/functions/   Edge Functions (Deno): scoreboard-extract, steam-names e _shared
+SUPABASE-SETUP.md     instalação das funções e dos secrets (pra quem é dono do Supabase)
 ```
 
 ## Páginas e rotas
@@ -275,6 +280,8 @@ Lógica em `src/lib/times.ts` (com teste em `src/test/times.test.ts`); tela em `
 4. `linkProblem` impede salvar se alguém ficou sem vínculo ou repetido.
 5. Salva a partida e as stats. Partida errada? "Remover partida".
 
+**Importar por print** (`Matches.tsx` → `components/import/PrintImport.tsx`) — veja a seção "Importar por print" mais abaixo.
+
 **Jogar** (`StartMatch.tsx`)
 1. "Partida encontrada" com o botão grande ACEITAR e uma contagem regressiva.
 2. O clique copia o convite do lobby e abre o Challengermode (o `window.open` acontece direto no clique; se copiar falhar, abre assim mesmo).
@@ -285,6 +292,54 @@ Lógica em `src/lib/times.ts` (com teste em `src/test/times.test.ts`); tela em `
 3. Cada gatilho que bater gera uma frase: **fato com número + piada sorteada** da categoria. Exemplo: "Jogou 13 partidas numa quinta (26/11) e perdeu 7. O chefe acha que a VPN caiu de novo".
 4. O sorteio usa o ID do jogador e o dia como semente. A piada é a mesma o dia todo e muda no dia seguinte.
 5. Na home, `GangZoeira` mostra o top 3 de quem mais jogou num dia só, com um título sorteado do dia.
+
+## Importar por print
+
+Aba "Por print" em `Matches.tsx` (só com Supabase; `printImportAvailable()` em `lib/scoreboard/api.ts`). A instalação do servidor está em `SUPABASE-SETUP.md`; sem ela o site funciona e a aba mostra "servidor ainda não foi instalado".
+
+### Arquitetura
+
+1. `image.ts` reduz cada print (lado maior até 2576 px, JPEG 0,9, base64; até 3 imagens).
+2. `extractScoreboard` chama a Edge Function **`scoreboard-extract`** (`supabase/functions/scoreboard-extract/`). Ela confere se quem chamou é organizador (`_shared/auth.ts`), manda as imagens pro Claude com saída estruturada e devolve `{extraction, model, usage}`. Imagens nunca são gravadas nem logadas.
+3. Ao abrir a aba, `refreshSteamNames` chama **`steam-names`**: nome atual (Steam com `STEAM_API_KEY`, senão OpenDota) e histórico (`ajaxaliases` da Steam) de cada jogador cadastrado com ID do Dota, gravados em `player_aliases` (pula quem foi sincronizado há menos de 6 h).
+4. `review.ts` + `heroes.ts` transformam a leitura num rascunho editável; `nickmatch.ts` liga cada nome a um jogador; a tela de revisão (`ReviewTable`) deixa o organizador conferir tudo.
+5. `buildPrintMatch` monta a `Match` (source `print`) e `store.addMatch` salva; depois `saveConfirmedAliases` guarda os nomes confirmados.
+
+Estrutura das funções: em cada uma, `index.ts` é o **único** arquivo que toca `Deno`, o SDK da Anthropic e o supabase-js; `handler.ts` exporta `createHandler(deps)` com env, auth, cliente do Claude, `fetch` e banco injetados. Tipos compartilhados: `_shared/scoreboard-schema.ts` (zod, fonte única; o front importa só o tipo via `lib/scoreboard/types.ts`). Nada de `*.test.ts` dentro de `supabase/`.
+
+### Ligação nome → jogador (`nickmatch.ts`)
+
+- **Normalizar:** NFKC → NFD → tira marcas → minúsculas → remove pontuação, símbolos, espaços e controles (e "…"/"..." no fim). Se sobrar vazio (nome só de símbolos), usa NFKC + minúsculas. Compara por code points. Tag de guilda `[ABC]` é removida antes (`stripGuildTag`).
+- **Nomes conhecidos** de cada jogador: `steam_current`, `steam_history` e `confirmed`; o apelido do hub também conta, mas no máximo "parecido".
+- **Nota:** igual = 1,0; nome lido é **prefixo** (5 ou mais code points) de um nome conhecido = 0,95 (Steam corta em 32 caracteres, o jogo também); senão Jaro-Winkler (p 0,1).
+- **Níveis:** `exact` (1,0 contra nome atual ou confirmado), `alias` (1,0 contra histórico, ou prefixo), `fuzzy` (≥ 0,85), `none`.
+- **Atribuição global:** Hungarian (Kuhn-Munkres) com custo 1 − nota; cada linha tem uma coluna extra "ninguém" (custo 0,15) e pares abaixo de 0,85 são proibidos. Se o segundo melhor candidato está a menos de 0,05 do melhor, cai pra `fuzzy`. Assim dois nomes parecidos não disputam o mesmo jogador.
+- **Aprendizado:** ao salvar, o nome lido de cada linha ligada vira alias `confirmed` do jogador (`saveConfirmedAliases`); na próxima vez ele dá `exact`.
+
+### Revisão e salvamento (`review.ts`)
+
+- **Nunca 0 pra valor desconhecido:** `null` fica `null` e vira campo vazio. Fora da faixa (K/D/A > 99, patrimônio > 150k, GPM/XPM > 3000, dano > 300k, nível fora de 1 a 30, duração fora de 60 s a 4 h) vira `null` e marcado incerto. Placar do time diferente da soma de abates: placar marcado incerto. Placar ausente: soma dos abates das 5 linhas.
+- **Slots:** Radiant 0 a 4, Dire 128 a 132 (mesma regra de `linkProblem`; ninguém sem vínculo nem repetido).
+- `reviewProblem` exige vencedor, os dois placares, duração, e herói + todos os 8 números em toda linha ligada. Só linhas ligadas geram `MatchStat`.
+- **Duplicata:** com Match ID visível, `externalMatchId` recebe o ID (colide com uma importação por ID). Sem ID, `external_match_id` vai `null` no banco e a partida leva `print_fingerprint` (`printFingerprint()`: duração, placar e heróis ordenados de cada time), que é `unique`. `matches.source` é `opendota` ou `print`; o front só manda `source`/`print_fingerprint` quando é print, então importar por ID continua funcionando mesmo antes da migration.
+- MatchCard/MatchView mostram o link da OpenDota só pra partida não-print com ID.
+
+### Onde mudar
+
+| Quero… | Onde |
+|---|---|
+| Mudar as instruções de leitura do placar | `supabase/functions/scoreboard-extract/prompt.ts` |
+| Mudar o modelo | `DEFAULT_MODEL` em `scoreboard-extract/handler.ts`, ou o secret `SCOREBOARD_MODEL` (sem mexer no código) |
+| Mudar os campos lidos | `supabase/functions/_shared/scoreboard-schema.ts` (e `review.ts`) |
+| Mudar origens liberadas (CORS) | secret `ALLOWED_ORIGINS` ou `_shared/cors.ts` |
+| Ajustar limiares da ligação de nomes | constantes no topo de `lib/scoreboard/nickmatch.ts` |
+
+Depois de mexer numa função: `npx supabase functions deploy <nome>`.
+
+### Como os testes simulam as funções
+
+- Funções: `edge-scoreboard-extract.test.ts`, `edge-steam-names.test.ts` e `edge-shared.test.ts` usam `// @vitest-environment node` e chamam `createHandler` com env, auth, Claude, `fetch` e banco **falsos** (nada de rede, Deno ou chave real).
+- Front: `print-import.test.tsx` faz `vi.mock("@/lib/scoreboard/api")` (e `image`, `hooks`, `sonner`, `fetchMatch`), então a tela roda sem servidor. `nickmatch.test.ts`, `scoreboard-review.test.ts`, `scoreboard-api.test.ts` e `scoreboard-sample.test.ts` cobrem a lógica pura.
 
 ## Mudanças comuns
 
@@ -329,7 +384,8 @@ Imagens de arquivos em `public/` sempre passam por `imageUrl()`, porque o site r
 - `times.test.ts`: Força e sorteio dos times;
 - `demo.test.ts`, `store.test.ts`: dados de demonstração e as chaves de armazenamento;
 - `opendota.test.ts`, `partida.test.ts`, `zoeira.test.ts`: funções da OpenDota, relatório/prêmios da partida, zoeira, horário de Brasília, sorteio e banco de frases;
-- `broadcast.test.tsx`, `aegis.test.tsx`: componentes de transmissão e o fallback da Aegis.
+- `broadcast.test.tsx`, `aegis.test.tsx`: componentes de transmissão e o fallback da Aegis;
+- `nickmatch`, `scoreboard-*`, `edge-*` e `print-import`: importar por print (veja a seção própria).
 
 Mexeu em lógica de `lib/`? Rode antes do push. Se falhar, o deploy não sai.
 
