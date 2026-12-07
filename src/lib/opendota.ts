@@ -93,6 +93,12 @@ async function getJson<T>(path: string): Promise<T | null> {
 
 // ---------------------------------------------------------------- Perfil
 
+/** Nome atual na Steam (via OpenDota). null = perfil privado ou OpenDota fora do ar. */
+export async function fetchPersonaName(accountId: number): Promise<string | null> {
+  const r = await getJson<{ profile?: { personaname?: string } }>(`/players/${accountId}`);
+  return r?.profile?.personaname?.trim() || null;
+}
+
 export interface RecentMatch {
   matchId: number;
   heroId: number;

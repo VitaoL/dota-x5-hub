@@ -54,6 +54,7 @@ const fetchMatch = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/opendota", async (orig) => ({ ...(await orig<typeof import("@/lib/opendota")>()), fetchMatch }));
 
 import { store } from "@/lib/store";
+import { PrintImport } from "@/components/import/PrintImport";
 import { Matches } from "@/pages/Matches";
 
 const hubPlayers = ["p1", "p2", "p3", "p4"].map((id, i) => ({
@@ -90,8 +91,8 @@ function dataWith(matches: Match[] = []): X5Data {
 }
 
 async function openPrintAndRead() {
-  const utils = render(<Matches data={dataWith()} isAdmin />);
-  fireEvent.click(screen.getByRole("button", { name: "Por print" }));
+  // A aba "Por print" está escondida em Partidas (PRINT_COM_SERVIDOR); o componente é testado direto.
+  const utils = render(<PrintImport data={dataWith()} />);
   const input = await screen.findByTestId("print-file-input");
   fireEvent.change(input, { target: { files: [new File(["x"], "a.png", { type: "image/png" })] } });
   fireEvent.click(screen.getByRole("button", { name: /Ler placar/ }));
@@ -123,8 +124,7 @@ describe("importar por print", () => {
 
   it("no modo local mostra o aviso", () => {
     api.printImportAvailable.mockReturnValue(false);
-    render(<Matches data={dataWith()} isAdmin />);
-    fireEvent.click(screen.getByRole("button", { name: "Por print" }));
+    render(<PrintImport data={dataWith()} />);
     expect(screen.getByText(/precisa do servidor do site/)).toBeTruthy();
   });
 
@@ -183,8 +183,7 @@ describe("importar por print", () => {
 
   it("impressão digital repetida bloqueia o salvamento", async () => {
     const dup = { id: "m1", externalMatchId: "", title: "x", playedAt: "2026-01-01", durationSec: 2400, winner: "radiant", radiantScore: 25, direScore: 15, createdAt: "", printFingerprint: "p:2400:25-15:1,2,3,4,5:6,7,8,9,10" } as Match;
-    render(<Matches data={dataWith([dup])} isAdmin />);
-    fireEvent.click(screen.getByRole("button", { name: "Por print" }));
+    render(<PrintImport data={dataWith([dup])} />);
     fireEvent.change(await screen.findByTestId("print-file-input"), { target: { files: [new File(["x"], "a.png", { type: "image/png" })] } });
     fireEvent.click(screen.getByRole("button", { name: /Ler placar/ }));
     await screen.findByText("Nome exato");
@@ -206,6 +205,8 @@ describe("importar por Match ID (sem regressão)", () => {
       players: [{ slot: 0, team: "radiant", accountId: null, personaName: "Fulano", heroId: 1, kills: 1, deaths: 1, assists: 1, gpm: 1, xpm: 1, heroDamage: 1, towerDamage: 1, netWorth: 1 }],
     });
     render(<Matches data={dataWith()} isAdmin />);
+    // A aba "Por print" (servidor) fica escondida até o Supabase ser instalado.
+    expect(screen.queryByRole("button", { name: "Por print" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Match ID ou link da OpenDota"), { target: { value: "8012345678" } });
     fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
     await screen.findByText(/ligados pelo ID do Dota/);

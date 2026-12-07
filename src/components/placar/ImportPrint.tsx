@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, ImageUp, KeyRound } from "lucide-react";
+import { AlertTriangle, ImageUp, KeyRound, Loader2, Users } from "lucide-react";
 import { Panel, Tag } from "@/components/broadcast";
+import { ConfidenceBadge } from "@/components/import/ConfidenceBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useHeroes, useX5Mutation } from "@/lib/hooks";
@@ -9,20 +10,20 @@ import { linkProblem } from "@/lib/link";
 import { parseMatchId } from "@/lib/opendota";
 import {
   conferirPlacar,
-  GEMINI_MODEL_PADRAO,
   heroIdByName,
   lerPlacar,
+  ligarJogadores,
   montarPartida,
   parseDuration,
-  sugerirJogadores,
   type JogadorLido,
 } from "@/lib/placar";
+import { carregarNomes, guardarConfirmados } from "@/lib/placar-nomes";
+import type { MatchLevel, PlayerAlias } from "@/lib/scoreboard/nickmatch";
 import { store, type MatchInput, type MatchStatInput, type X5Data } from "@/lib/store";
 import { todayKeyBR } from "@/lib/zoeira";
 import { cn } from "@/lib/utils";
 
 const KEY_STORAGE = "x5-gemini-key";
-const MODEL_STORAGE = "x5-gemini-model";
 
 function readStorage(key: string): string {
   try {
@@ -42,6 +43,10 @@ function writeStorage(key: string, value: string) {
 
 interface Row extends JogadorLido {
   playerId: string;
+  /** Quão segura foi a ligação automática do nome. */
+  nivel: MatchLevel;
+  /** O organizador trocou o jogador na mão. */
+  manual: boolean;
 }
 
 const numberInput = "chamfer-sm h-8 w-full border border-input bg-background px-1.5 text-right text-sm tabular-nums";
@@ -50,8 +55,22 @@ const numberInput = "chamfer-sm h-8 w-full border border-input bg-background px-
 export function ImportPrint({ data }: { data: X5Data }) {
   const heroes = useHeroes().data;
   const [apiKey, setApiKey] = useState(() => readStorage(KEY_STORAGE));
-  const [model, setModel] = useState(() => readStorage(MODEL_STORAGE) || GEMINI_MODEL_PADRAO);
   const [reading, setReading] = useState(false);
+  const [status, setStatus] = useState("");
+  const [nomesSteam, setNomesSteam] = useState<number | null>(null);
+  // Nomes conhecidos (Steam, confirmados): começa a buscar ao abrir, pra estar pronto na leitura.
+  const nomes = useRef<Promise<PlayerAlias[]> | null>(null);
+  const playersKey = data.players.map((p) => `${p.id}:${p.dotaAccountId ?? ""}`).join(",");
+  useEffect(() => {
+    let vivo = true;
+    const p = carregarNomes(data.players).catch(() => [] as PlayerAlias[]);
+    nomes.current = p;
+    void p.then((a) => vivo && setNomesSteam(new Set(a.filter((x) => x.source !== "confirmed").map((x) => x.playerId)).size));
+    return () => {
+      vivo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playersKey]);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [scores, setScores] = useState({ radiant: 0, dire: 0 });
   const [winner, setWinner] = useState<"radiant" | "dire">("radiant");
@@ -70,17 +89,26 @@ export function ImportPrint({ data }: { data: X5Data }) {
     if (!file) return;
     if (!file.type.startsWith("image/")) return toast.error("Isso não é uma imagem. Envie um print (PNG ou JPG).");
     setReading(true);
+    setStatus("Lendo o print…");
     try {
-      const lido = await lerPlacar(file, apiKey, model);
-      const links = sugerirJogadores(lido.players, data.players);
-      setRows(lido.players.map((p, i) => ({ ...p, playerId: links[i] })));
+      const { placar: lido } = await lerPlacar(file, apiKey, {
+        onTentativa: ({ numero, total }) => {
+          if (numero > 1) setStatus(`O Gemini está cheio, tentando outro modelo (${numero} de ${total})…`);
+        },
+      });
+      setStatus("Conferindo os nomes…");
+      const aliases = (await nomes.current) ?? [];
+      const links = ligarJogadores(lido.players, data.players, aliases);
+      setRows(lido.players.map((p, i) => ({ ...p, playerId: links[i].playerId ?? "", nivel: links[i].level, manual: false })));
       setScores({ radiant: lido.radiantScore, dire: lido.direScore });
       setWinner(lido.winner ?? (lido.direScore > lido.radiantScore ? "dire" : "radiant"));
-      toast.success("Print lido. Confira os números antes de salvar.");
+      const ligados = links.filter((l) => l.playerId).length;
+      toast.success(`Print lido. ${ligados} de ${links.length} nomes ligados — confira antes de salvar.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Não consegui ler o print.");
     } finally {
       setReading(false);
+      setStatus("");
     }
   }
 
@@ -111,6 +139,8 @@ export function ImportPrint({ data }: { data: X5Data }) {
       {
         onSuccess: () => {
           toast.success("Partida no mural! Ranking atualizado.");
+          // O nome lido de cada linha ligada vira "nome confirmado": na próxima liga sozinho.
+          void guardarConfirmados(rows.filter((r) => r.playerId).map((r) => ({ playerId: r.playerId, alias: r.nickname })));
           setRows(null);
           setMatchId("");
           setDuration("");
@@ -145,7 +175,7 @@ export function ImportPrint({ data }: { data: X5Data }) {
         </p>
       </div>
 
-      <div className="grid max-w-2xl gap-2 sm:grid-cols-[1fr_12rem]">
+      <div className="max-w-xl">
         <label className="space-y-1 text-xs text-muted-foreground">
           <span className="flex items-center gap-1">
             <KeyRound className="size-3.5" /> Chave do Gemini (fica só neste navegador){" "}
@@ -162,18 +192,7 @@ export function ImportPrint({ data }: { data: X5Data }) {
               setApiKey(e.target.value);
               writeStorage(KEY_STORAGE, e.target.value.trim());
             }}
-            placeholder="AIza…"
-          />
-        </label>
-        <label className="space-y-1 text-xs text-muted-foreground">
-          Modelo
-          <Input
-            aria-label="Modelo do Gemini"
-            value={model}
-            onChange={(e) => {
-              setModel(e.target.value);
-              writeStorage(MODEL_STORAGE, e.target.value.trim() === GEMINI_MODEL_PADRAO ? "" : e.target.value.trim());
-            }}
+            placeholder="Cole a chave aqui"
           />
         </label>
       </div>
@@ -181,6 +200,7 @@ export function ImportPrint({ data }: { data: X5Data }) {
       <div className="flex flex-wrap items-center gap-2">
         <Button asChild disabled={reading || !apiKey.trim()}>
           <label className={cn("cursor-pointer", (reading || !apiKey.trim()) && "pointer-events-none opacity-50")}>
+            {reading && <Loader2 aria-hidden className="size-4 animate-spin" />}
             {reading ? "Lendo o print…" : rows ? "Ler outro print" : "Escolher print"}
             <input
               type="file"
@@ -194,7 +214,19 @@ export function ImportPrint({ data }: { data: X5Data }) {
           </label>
         </Button>
         {!apiKey.trim() && <span className="text-xs text-muted-foreground">Cole a chave do Gemini primeiro.</span>}
+        {reading && status && (
+          <span role="status" aria-live="polite" className="text-xs text-muted-foreground">
+            {status}
+          </span>
+        )}
       </div>
+
+      {nomesSteam !== null && (
+        <p className="flex items-center gap-1 text-xs text-muted-foreground">
+          <Users aria-hidden className="size-3.5" /> Nomes da Steam conhecidos de {nomesSteam} de {data.players.length} jogadores. Os
+          nomes do print são ligados por eles, pelos nomes que você já confirmou e pelo apelido do site.
+        </p>
+      )}
 
       {rows && (
         <div className="chamfer-sm space-y-4 border border-line-strong bg-background/60 p-4">
@@ -296,22 +328,30 @@ export function ImportPrint({ data }: { data: X5Data }) {
                         onChange={(e) => patch(i, { nickname: e.target.value })}
                         className="h-8"
                       />
-                      <select
-                        aria-label={`Jogador do site para ${r.nickname || `linha ${i + 1}`}`}
-                        value={r.playerId}
-                        onChange={(e) => patch(i, { playerId: e.target.value })}
-                        className={cn(
-                          "chamfer-sm h-8 w-full border border-input bg-background px-2 text-sm",
-                          !r.playerId && "border-dire/60 text-muted-foreground",
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <select
+                          aria-label={`Jogador do site para ${r.nickname || `linha ${i + 1}`}`}
+                          value={r.playerId}
+                          onChange={(e) => patch(i, { playerId: e.target.value, manual: true })}
+                          className={cn(
+                            "chamfer-sm h-8 w-full min-w-0 border border-input bg-background px-2 text-sm",
+                            !r.playerId && "border-dire/60 text-muted-foreground",
+                            r.playerId && !r.manual && r.nivel === "fuzzy" && "border-gold/70",
+                          )}
+                        >
+                          <option value="">— não é da galera —</option>
+                          {data.players.map((pl) => (
+                            <option key={pl.id} value={pl.id}>
+                              {pl.nickname}
+                            </option>
+                          ))}
+                        </select>
+                        {(r.playerId || r.manual) && (
+                          <span className="hidden shrink-0 xl:inline-flex">
+                            <ConfidenceBadge level={r.nivel} manual={r.manual} />
+                          </span>
                         )}
-                      >
-                        <option value="">— não é da galera —</option>
-                        {data.players.map((pl) => (
-                          <option key={pl.id} value={pl.id}>
-                            {pl.nickname}
-                          </option>
-                        ))}
-                      </select>
+                      </div>
                       <Input
                         aria-label={`Herói de ${r.nickname || `linha ${i + 1}`}`}
                         list="herois-placar"
