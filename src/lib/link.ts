@@ -14,6 +14,15 @@ export function autoLinkPlayers(matchPlayers: OpenDotaMatchPlayer[], players: Pl
   return out;
 }
 
+/**
+ * Jogadores que podem aparecer na lista de uma linha: quem ainda não foi escolhido em outra linha,
+ * mais o próprio escolhido dessa linha. Assim ninguém aparece duas vezes na mesma partida.
+ */
+export function availablePlayers<P extends { id: string }>(players: P[], chosen: Iterable<string>, current: string): P[] {
+  const taken = new Set(chosen);
+  return players.filter((p) => p.id === current || !taken.has(p.id));
+}
+
 /** Erro de validação do vínculo, ou null se dá pra salvar. */
 export function linkProblem(links: Record<number, string>): string | null {
   const chosen = Object.values(links).filter(Boolean);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoLinkPlayers, linkProblem } from "@/lib/link";
+import { autoLinkPlayers, availablePlayers, linkProblem } from "@/lib/link";
 import { formatDuration, formatRankTier, parseAccountId, parseMatchId, type OpenDotaMatchPlayer } from "@/lib/opendota";
 import { buildStandings, calculateKda, latestChampions, rankingLeader, sortStandings } from "@/lib/ranking";
 import { localStore, type Match, type MatchStat, type Player } from "@/lib/store";
@@ -112,6 +112,14 @@ describe("vínculo da partida com os cadastrados", () => {
   it("não deixa salvar sem ninguém ou com pessoa repetida", () => {
     expect(linkProblem({ 0: "", 1: "" })).toMatch(/Ninguém/);
     expect(linkProblem({ 0: "ana", 1: "ana" })).toMatch(/mesma pessoa/);
+  });
+
+  it("a lista de cada linha só mostra quem ainda está livre (e o escolhido dela)", () => {
+    const galera = [{ id: "ana" }, { id: "bia" }, { id: "caio" }];
+    const escolhidos = ["ana", "bia"];
+    expect(availablePlayers(galera, escolhidos, "ana").map((p) => p.id)).toEqual(["ana", "caio"]);
+    expect(availablePlayers(galera, escolhidos, "").map((p) => p.id)).toEqual(["caio"]);
+    expect(availablePlayers(galera, [], "").map((p) => p.id)).toEqual(["ana", "bia", "caio"]);
   });
 });
 

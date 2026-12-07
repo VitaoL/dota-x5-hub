@@ -6,7 +6,7 @@ import { ConfidenceBadge } from "@/components/import/ConfidenceBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useHeroes, useX5Mutation } from "@/lib/hooks";
-import { linkProblem } from "@/lib/link";
+import { availablePlayers, linkProblem } from "@/lib/link";
 import { parseMatchId } from "@/lib/opendota";
 import {
   conferirPlacar,
@@ -82,6 +82,8 @@ export function ImportPrint({ data }: { data: X5Data }) {
   const avisos = rows
     ? conferirPlacar({ radiantScore: scores.radiant, direScore: scores.dire, winner, players: rows })
     : [];
+  // Quem já está ligado em alguma linha some da lista das outras.
+  const escolhidos = (rows ?? []).map((r) => r.playerId).filter(Boolean);
   const parsedId = parseMatchId(matchId);
   const duplicate = parsedId ? data.matches.some((m) => m.externalMatchId === parsedId) : false;
 
@@ -340,7 +342,7 @@ export function ImportPrint({ data }: { data: X5Data }) {
                           )}
                         >
                           <option value="">— não é da galera —</option>
-                          {data.players.map((pl) => (
+                          {availablePlayers(data.players, escolhidos, r.playerId).map((pl) => (
                             <option key={pl.id} value={pl.id}>
                               {pl.nickname}
                             </option>

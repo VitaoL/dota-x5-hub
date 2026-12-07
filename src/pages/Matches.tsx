@@ -8,7 +8,7 @@ import { ImportPrint } from "@/components/placar/ImportPrint";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useHeroes, useX5Mutation } from "@/lib/hooks";
-import { autoLinkPlayers, linkProblem } from "@/lib/link";
+import { autoLinkPlayers, availablePlayers, linkProblem } from "@/lib/link";
 import { fetchMatch, formatDuration, type OpenDotaMatch } from "@/lib/opendota";
 import { shortDate } from "@/components/match/format";
 import { store, type MatchInput, type MatchStatInput, type X5Data } from "@/lib/store";
@@ -255,7 +255,7 @@ function ImportById({ data }: { data: X5Data }) {
                           )}
                         >
                           <option value="">— não é da galera —</option>
-                          {data.players.map((pl) => (
+                          {availablePlayers(data.players, Object.values(links).filter(Boolean), links[p.slot] ?? "").map((pl) => (
                             <option key={pl.id} value={pl.id}>
                               {pl.nickname}
                             </option>
