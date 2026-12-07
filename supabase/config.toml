@@ -1,0 +1,8 @@
+# project_id: preencha com o ref do projeto Supabase (ver SUPABASE-SETUP.md)
+project_id = ""
+
+[functions.scoreboard-extract]
+verify_jwt = false
+
+[functions.steam-names]
+verify_jwt = false

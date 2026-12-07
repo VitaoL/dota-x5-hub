@@ -65,14 +65,22 @@ export function MatchView({ data, matchId }: { data: X5Data; matchId: string }) 
           <div className="flex flex-wrap items-center gap-2">
             <Tag tone="neutral">{longDate(match.playedAt)}</Tag>
             <Tag tone="neutral">{formatDuration(match.durationSec)}</Tag>
-            <a
-              href={`https://www.opendota.com/matches/${match.externalMatchId}`}
-              target="_blank"
-              rel="noreferrer"
-              className="tap ml-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-gold"
-            >
-              #{match.externalMatchId} na OpenDota <ExternalLink aria-hidden className="size-3" />
-            </a>
+            {match.externalMatchId && match.source !== "print" ? (
+              <a
+                href={`https://www.opendota.com/matches/${match.externalMatchId}`}
+                target="_blank"
+                rel="noreferrer"
+                className="tap ml-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-gold"
+              >
+                #{match.externalMatchId} na OpenDota <ExternalLink aria-hidden className="size-3" />
+              </a>
+            ) : match.externalMatchId ? (
+              <span className="ml-auto text-xs text-muted-foreground">#{match.externalMatchId}</span>
+            ) : match.source === "print" ? (
+              <Tag tone="neutral" className="ml-auto">
+                Importada por print
+              </Tag>
+            ) : null}
           </div>
 
           <div className="mt-4 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">

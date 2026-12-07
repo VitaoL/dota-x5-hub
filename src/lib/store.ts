@@ -30,6 +30,10 @@ export interface Match {
   radiantScore: number;
   direScore: number;
   createdAt: string;
+  /** De onde veio a partida. Ausente = OpenDota (dados antigos e demo). */
+  source?: "opendota" | "print";
+  /** Impressão digital da partida importada por print; evita cadastrar a mesma duas vezes. */
+  printFingerprint?: string | null;
 }
 
 export interface MatchStat {
@@ -131,6 +135,9 @@ function supabaseStore(): X5Store {
             radiantScore: r.radiant_score,
             direScore: r.dire_score,
             createdAt: r.created_at,
+            // Bancos antigos não têm essas colunas: ficam undefined.
+            source: (r.source === "print" ? "print" : r.source === "opendota" ? "opendota" : undefined) as Match["source"],
+            printFingerprint: r.print_fingerprint ?? undefined,
           }))
           .sort(byNewest),
         stats: sData.map((r: any) => ({
@@ -173,13 +180,18 @@ function supabaseStore(): X5Store {
       const ins = await db
         .from("matches")
         .insert({
-          external_match_id: Number(match.externalMatchId),
+          // Vazio vira null (Number("") seria 0 e colidiria entre partidas sem ID).
+          external_match_id: match.externalMatchId ? Number(match.externalMatchId) : null,
           title: match.title,
           played_at: match.playedAt,
           duration_sec: match.durationSec,
           winner: match.winner,
           radiant_score: match.radiantScore,
           dire_score: match.direScore,
+          // Só no print: importar por ID segue funcionando antes da migração.
+          ...(match.source === "print"
+            ? { source: "print", print_fingerprint: match.printFingerprint ?? null }
+            : {}),
         })
         .select("id")
         .single();
@@ -301,7 +313,12 @@ export function localStore(storage: Storage | null = safeStorage(), opts: LocalS
     },
     async addMatch(match, stats) {
       const d = read();
-      if (d.matches.some((m) => m.externalMatchId === match.externalMatchId)) {
+      const duplicate = d.matches.some(
+        (m) =>
+          (!!match.externalMatchId && m.externalMatchId === match.externalMatchId) ||
+          (!!match.printFingerprint && m.printFingerprint === match.printFingerprint),
+      );
+      if (duplicate) {
         throw new Error("Essa partida já foi cadastrada.");
       }
       const id = newId();
